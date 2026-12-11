@@ -112,6 +112,9 @@ d = {"a": 1, "b": 2}  # O(n) to build
 d = dict(a=1, b=2)  # O(n) to build
 d = dict([("a", 1), ("b", 2)])  # O(n) to build
 
+d["c"] = 3            # O(1) avg — insert a new key at the end
+d["a"] = 10           # O(1) avg — update the value, keep the key in place
+
 # Lookup — the one Alex forgets the most
 d["a"]                # O(1) avg — KeyError if missing
 d.get("a")            # O(1) avg — None if missing

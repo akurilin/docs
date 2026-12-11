@@ -6,7 +6,7 @@
 
 ## Contents
 
-**Types & data structures** — [Lists](#lists) · [Tuples](#tuples) · [Dictionaries](#dictionaries) · [Sets](#sets) · [Strings](#strings) · [Bytes & buffers](#bytes--binary-buffers) · [Numbers](#numbers) · [Dates & time](#dates--time) · [Copying / cloning](#copying--cloning) · [Time complexity (Big-O)](#time-complexity-big-o-of-common-ops)
+**Types & data structures** — [Lists](#lists) · [Tuples](#tuples) · [Dictionaries](#dictionaries) · [Sets](#sets) · [Strings](#strings) · [Bytes & buffers](#bytes--binary-buffers) · [Numbers](#numbers) · [Dates & time](#dates--time) · [Copying / cloning](#copying--cloning) · [Complexity traps](#complexity-traps)
 
 **Language** — [Control flow](#control-flow-quirks) · [Functions](#functions) · [Comprehensions](#comprehensions) · [Iteration helpers](#iteration-helpers) · [Generators](#generators-yield) · [Enums](#enums) · [Classes](#classes) · [Dataclasses](#dataclasses) · [Exceptions](#exception-handling) · [Context managers](#context-managers-with) · [Type hints](#type-hints) · [Dependency injection](#dependency-injection-constructor-injection) · [Imports](#imports)
 
@@ -21,20 +21,19 @@
 ---
 
 ## Lists
-([⏱ complexity](#list))
 
-Python lists are dynamic arrays (think `Vec<T>` / `ArrayList`), not linked lists.
+Python lists are dynamic arrays (think `Vec<T>` / `ArrayList`), not linked lists. Inline costs describe CPython time as inputs grow. By default, n and m are input lengths, element operations take constant time, and hash-table costs assume ordinary hashes. Loop costs exclude the body. I/O costs count data processed and exclude waiting.
 
 ```python
-lst = [1, 2, 3]
-lst.append(4)         # NOT push — adds one element at end
-lst.extend([5, 6])    # append ALL elements of an iterable
-lst += [7, 8]         # equivalent to extend
-lst.insert(0, 0)      # insert at index (shifts the rest)
-lst.pop()             # remove + return last (IndexError if list is empty)
-lst.pop(0)            # remove + return at index (IndexError if out of range)
-lst.remove(3)         # remove FIRST occurrence by value (ValueError if missing)
-lst.clear()           # empty in place
+lst = [1, 2, 3]       # O(n) to build
+lst.append(4)         # O(1) amortized — NOT push — adds one element at end
+lst.extend([5, 6])    # O(k) amortized for k added — append ALL elements of an iterable
+lst += [7, 8]         # O(k) amortized for k added — equivalent to extend
+lst.insert(0, 0)      # O(n) — insert at index (shifts the rest)
+lst.pop()             # O(1) amortized — remove + return last (IndexError if list is empty)
+lst.pop(0)            # O(n) — remove + return at index (IndexError if out of range)
+lst.remove(3)         # O(n) — remove FIRST occurrence by value (ValueError if missing)
+lst.clear()           # O(n) — empty in place
 ```
 
 ### Indexing & slicing
@@ -42,47 +41,47 @@ lst.clear()           # empty in place
 `lst[start:stop:step]` — stop is **exclusive**. All parts are optional.
 
 ```python
-lst[-1]               # last element
-lst[-2]               # second to last
-lst[2:5]              # elements 2, 3, 4
-lst[:3]               # first 3
-lst[-3:]              # last 3        — ⚠️ negative start, empty stop (NOT lst[:-3])
-lst[:-3]              # all BUT the last 3
-lst[3:]               # from index 3 to end
-lst[::2]              # every other element
-lst[::-1]             # reversed (new list)
-lst[:]                # shallow copy
-lst[1:4] = [10, 20]   # slice assignment — replaces that range (can shrink/grow)
-del lst[1:4]          # delete a range
+lst[-1]               # O(1) — last element
+lst[-2]               # O(1) — second to last
+lst[2:5]              # O(k) for k copied — elements 2, 3, 4
+lst[:3]               # O(k) for k copied — first 3
+lst[-3:]              # O(k) for k copied — last 3        — ⚠️ negative start, empty stop (NOT lst[:-3])
+lst[:-3]              # O(n) — all BUT the last 3
+lst[3:]               # O(n) — from index 3 to end
+lst[::2]              # O(n) — every other element
+lst[::-1]             # O(n) — reversed (new list)
+lst[:]                # O(n) — shallow copy
+lst[1:4] = [10, 20]   # O(n + k) for k replacements — slice assignment — replaces that range (can shrink/grow)
+del lst[1:4]          # O(n) — delete a range
 
-lst[99]               # ⚠️ IndexError if out of range — but a SLICE never raises:
-lst[99:200]           # → [] (out-of-range slice bounds are silently clamped)
+lst[99]               # O(1) — ⚠️ IndexError if out of range — but a SLICE never raises:
+lst[99:200]           # O(k) for k copied — → [] (out-of-range slice bounds are silently clamped)
 ```
 
 ### Sorting & reversing
 
 ```python
-sorted(lst)                                # returns NEW list
-sorted(lst, reverse=True)
-sorted(lst, key=lambda x: x.name)          # sort by computed key
-sorted(lst, key=lambda x: (x.age, x.name)) # tuple = multi-key sort
+sorted(lst)                                # O(n log n) worst — returns NEW list
+sorted(lst, reverse=True)                  # O(n log n) worst
+sorted(lst, key=lambda x: x.name)          # O(n log n) worst — sort by computed key
+sorted(lst, key=lambda x: (x.age, x.name)) # O(n log n) worst — tuple = multi-key sort
 
-lst.sort()             # in place — returns None (!!), don't `x = lst.sort()`
-lst.reverse()          # in place — also returns None
+lst.sort()             # O(n log n) worst — in place — returns None (!!), don't `x = lst.sort()`
+lst.reverse()          # O(n) — in place — also returns None
 
-reversed(lst)          # returns ITERATOR, not a list
-list(reversed(lst))    # if you want a list
+reversed(lst)          # O(1) — returns ITERATOR, not a list
+list(reversed(lst))    # O(n) — if you want a list
 ```
 
 ### Other handy list ops
 
 ```python
-lst.index(value)              # first index — ValueError if missing
-lst.count(value)              # how many times value appears
-len(lst)
+lst.index(value)              # O(n) — first index — ValueError if missing
+lst.count(value)              # O(n) — how many times value appears
+len(lst)                      # O(1)
 value in lst                  # O(n) membership check
-min(lst), max(lst), sum(lst)
-any(lst), all(lst)            # truthiness over elements
+min(lst), max(lst), sum(lst)  # O(n)
+any(lst), all(lst)            # O(n) — truthiness over elements
 ```
 
 ---
@@ -92,82 +91,80 @@ any(lst), all(lst)            # truthiness over elements
 Immutable, fixed-shape. Often used like records / product types.
 
 ```python
-t = (1, 2, 3)
-t = 1, 2, 3            # parens optional
-single = (1,)          # trailing comma REQUIRED — (1) is just int 1
-empty = ()
+t = (1, 2, 3)          # O(1)
+t = 1, 2, 3            # O(1) — parens optional
+single = (1,)          # O(1) — trailing comma REQUIRED — (1) is just int 1
+empty = ()             # O(1)
 
-a, b, c = t            # unpack — ⚠️ ValueError unless t has EXACTLY 3 elements
-a, *rest = t           # rest = [2, 3]  (always a list, even from a tuple)
-a, _, c = t            # _ is the throwaway convention
+a, b, c = t            # O(1) — unpack — ⚠️ ValueError unless t has EXACTLY 3 elements
+a, *rest = t           # O(n) — rest = [2, 3]  (always a list, even from a tuple)
+a, _, c = t            # O(1) — _ is the throwaway convention
 ```
 
 ---
 
 ## Dictionaries
-([⏱ complexity](#dict-and-set))
 
 Ordered (insertion order, guaranteed since 3.7). Hash map under the hood.
 
 ```python
-d = {"a": 1, "b": 2}
-d = dict(a=1, b=2)
-d = dict([("a", 1), ("b", 2)])
+d = {"a": 1, "b": 2}  # O(n) to build
+d = dict(a=1, b=2)  # O(n) to build
+d = dict([("a", 1), ("b", 2)])  # O(n) to build
 
 # Lookup — the one Alex forgets the most
-d["a"]                # KeyError if missing
-d.get("a")            # None if missing
-d.get("a", 0)         # default if missing
-d.setdefault("a", 0)  # set + return if missing, else return existing
+d["a"]                # O(1) avg — KeyError if missing
+d.get("a")            # O(1) avg — None if missing
+d.get("a", 0)         # O(1) avg — default if missing
+d.setdefault("a", 0)  # O(1) avg — set + return if missing, else return existing
 
 # Removal
-d.pop("a")            # KeyError if missing
-d.pop("a", None)      # default if missing
-d.popitem()           # remove + return last (key, value) pair (KeyError if empty)
+d.pop("a")            # O(1) avg — KeyError if missing
+d.pop("a", None)      # O(1) avg — default if missing
+d.popitem()           # O(1) amortized on average — remove + return last (key, value) pair (KeyError if empty)
 
 # Membership / merging
-"a" in d              # checks KEYS
-d.update(other)       # merge in place
-d | other             # NEW merged dict (3.9+)
-d |= other            # in-place merge (3.9+)
+"a" in d              # O(1) avg — checks KEYS
+d.update(other)       # O(m) avg for m incoming entries — merge in place
+d | other             # O(n + m) avg — NEW merged dict (3.9+)
+d |= other            # O(m) avg for m incoming entries — in-place merge (3.9+)
 
 # Views — these are LIVE (reflect changes to d)
-d.keys(), d.values(), d.items()
+d.keys(), d.values(), d.items()  # O(1) per view
 
 # Iteration
-for k in d: ...                     # iterates keys
-for k, v in d.items(): ...
+for k in d: ...                     # O(n) avg — iterates keys
+for k, v in d.items(): ...          # O(n) avg
 
 # Comprehensions
-{k: v * 2 for k, v in d.items()}
-{v: k for k, v in d.items()}        # invert
+{k: v * 2 for k, v in d.items()}    # O(n) avg
+{v: k for k, v in d.items()}        # O(n) avg — invert
 ```
 
 ---
 
 ## Sets
-([⏱ complexity](#dict-and-set))
 
 ```python
-s = {1, 2, 3}
-s = set()             # ⚠️ {} is an empty DICT, not an empty set
+s = {1, 2, 3}         # O(n) to build
+s = set()             # O(1) — ⚠️ {} is an empty DICT, not an empty set
 
-s.add(1)              # NOT append/push
-s.update([4, 5, 6])   # add many
+s.add(1)              # O(1) avg — NOT append/push
+s.update([4, 5, 6])   # O(k) amortized for k added — add many
 
-s.remove(1)           # KeyError if missing
-s.discard(1)          # no error if missing
-s.pop()               # remove arbitrary element (KeyError if empty)
+s.remove(1)           # O(1) avg — KeyError if missing
+s.discard(1)          # O(1) avg — no error if missing
+s.pop()               # O(1) avg on dense sets, O(table size) worst — remove arbitrary element (KeyError if empty)
 
 # Set algebra
-a | b                 # union
-a & b                 # intersection
-a - b                 # difference
-a ^ b                 # symmetric difference (in one, not both)
-a <= b                # subset
-a < b                 # proper subset
+a | b                 # O(n + m) avg — union
+a & b                 # O(min(n, m)) avg — intersection
+a - b                 # O(n) avg, n = len(a) — difference
+a ^ b                 # O(n + m) avg — symmetric difference (in one, not both)
+a <= b                # O(n) avg, n = len(a) — subset
+a < b                 # O(n) avg, n = len(a) — proper subset
 
-frozenset([1, 2])     # immutable, hashable — usable as dict key / set element
+frozenset([1, 2])     # O(n) to build — immutable, hashable — usable as dict key / set element
 ```
 
 ---
@@ -176,38 +173,38 @@ frozenset([1, 2])     # immutable, hashable — usable as dict key / set element
 
 ```python
 # Assignment NEVER copies — both names point to the SAME object
-a = [1, 2, 3]
-b = a
-b.append(4)                  # a is now [1, 2, 3, 4] too
+a = [1, 2, 3]                # O(n) to build
+b = a                        # O(1)
+b.append(4)                  # O(1) amortized — a is now [1, 2, 3, 4] too
 
 # Shallow copy — new outer container, SAME inner references
-b = a.copy()                 # works on list / dict / set
-b = a[:]                     # list slice — equivalent for lists
-b = list(a)                  # constructor copy (works for any iterable)
-b = {**d}                    # dict via unpacking
-b = dict(d)
-b = set(s)
+b = a.copy()                 # O(n) — works on list / dict / set
+b = a[:]                     # O(n) — list slice — equivalent for lists
+b = list(a)                  # O(n) — constructor copy (works for any iterable)
+b = {**d}                    # O(n) — dict via unpacking
+b = dict(d)                  # O(n)
+b = set(s)                   # O(n)
 
 # ⚠️ Shallow doesn't help with nested structures — inner objects are shared
-grid = [[0, 0, 0], [0, 0, 0]]
-clone = grid.copy()
-clone[0][0] = 9              # grid[0][0] is ALSO 9 — inner lists shared
-clone.append([7, 7, 7])      # fine — outer list IS independent
+grid = [[0, 0, 0], [0, 0, 0]]  # O(rows × columns) to build
+clone = grid.copy()          # O(n)
+clone[0][0] = 9              # O(1) — grid[0][0] is ALSO 9 — inner lists shared
+clone.append([7, 7, 7])      # O(1) amortized — fine — outer list IS independent
 
 # Deep copy — recursively clones everything
 import copy
-b = copy.deepcopy(a)         # safe for nested structures (slower; handles cycles)
-b = copy.copy(a)             # explicit shallow copy — same as a.copy()
+b = copy.deepcopy(a)         # O(objects + references) for nested lists/dicts — safe for nested structures (slower; handles cycles)
+b = copy.copy(a)             # O(n) — explicit shallow copy — same as a.copy()
 
 # ⚠️ Classic trap: list multiplication creates SHARED references
-matrix = [[0] * 3] * 3       # WRONG — outer list holds 3 refs to the SAME inner list
-matrix[0][0] = 9             # → all three rows now start with 9
+matrix = [[0] * 3] * 3       # O(rows + columns) — WRONG — outer list holds 3 refs to the SAME inner list
+matrix[0][0] = 9             # O(1) — → all three rows now start with 9
 
-matrix = [[0] * 3 for _ in range(3)]   # RIGHT — each row is a fresh list
+matrix = [[0] * 3 for _ in range(3)]   # O(rows × columns) — RIGHT — each row is a fresh list
 
 # Dataclasses: "copy with changes" (Haskell record-update vibes)
 from dataclasses import replace
-p2 = replace(p, x=10)        # new Point with x=10, other fields unchanged
+p2 = replace(p, x=10)        # O(number of fields) — new Point with x=10, other fields unchanged
 
 # Tuples, frozensets, strings, numbers are immutable — no copy needed.
 # copy.copy() on them just returns the same object.
@@ -216,32 +213,31 @@ p2 = replace(p, x=10)        # new Point with x=10, other fields unchanged
 ---
 
 ## Strings
-([⏱ complexity](#str))
 
 ```python
 name, n = "Alex", 3
-f"Hello {name}, count={n}"           # f-strings
-f"{n:04d}"                           # zero-pad width 4 → "0003"
-f"{3.14159:.2f}"                     # 2 decimals → "3.14"
-f"{n:>10}"                           # right-align in width 10
-f"{name!r}"                          # use repr() in f-string
-f"{n=}"                              # → "n=3"  — debug helper (3.8+)
+f"Hello {name}, count={n}"           # O(output length) — f-strings
+f"{n:04d}"                           # O(1) for fixed-size operands — zero-pad width 4 → "0003"
+f"{3.14159:.2f}"                     # O(1) for fixed-size operands — 2 decimals → "3.14"
+f"{n:>10}"                           # O(1) for fixed-size operands — right-align in width 10
+f"{name!r}"                          # O(output length) — use repr() in f-string
+f"{n=}"                              # O(1) for fixed-size operands — → "n=3"  — debug helper (3.8+)
 
 # Splitting / joining — note: join is a method on the SEPARATOR
-",".join(["a", "b", "c"])            # "a,b,c"
-s.split(",")                         # default: split on whitespace runs
-s.splitlines()                       # by line, handles \r\n etc.
+",".join(["a", "b", "c"])            # O(parts + output length) — "a,b,c"
+s.split(",")                         # O(n) — default: split on whitespace runs
+s.splitlines()                       # O(n) — by line, handles \r\n etc.
 
-s.strip(), s.lstrip(), s.rstrip()    # whitespace by default; pass chars to strip those
-s.replace("a", "b")                  # ALL occurrences
-s.startswith("pre"), s.endswith(".py")
-s.startswith(("a", "b"))             # tuple → any of these
-"abc" in s                           # substring check
+s.strip(), s.lstrip(), s.rstrip()    # O(n) — whitespace by default; pass chars to strip those
+s.replace("a", "b")                  # O(n) — ALL occurrences
+s.startswith("pre"), s.endswith(".py")  # O(prefix/suffix length)
+s.startswith(("a", "b"))             # O(total prefix lengths) — tuple → any of these
+"abc" in s                           # O(n) — substring check
 
-r"raw\nstring"                       # backslash-literal; no escapes
-b"bytes"                             # bytes literal — different type! (see Bytes & buffers)
+r"raw\nstring"                       # O(1) to load literal — backslash-literal; no escapes
+b"bytes"                             # O(1) to load literal — bytes literal — different type! (see Bytes & buffers)
 """triple
-quoted"""                            # multiline, keeps newlines
+quoted"""                            # O(1) to load literal — multiline, keeps newlines
 ```
 
 ---
@@ -252,40 +248,40 @@ quoted"""                            # multiline, keeps newlines
 
 ```python
 # bytes — IMMUTABLE sequence of ints 0–255
-b = b"hi"                            # literal
-bytes([104, 105])                    # from ints → b"hi"
-b[0]                                 # ⚠️ an INT (104), NOT b"h"
-b[0:1]                               # but a SLICE is bytes → b"h"
-b.hex(), bytes.fromhex("6869")       # to/from hex string
+b = b"hi"                            # O(1) — literal
+bytes([104, 105])                    # O(n) — from ints → b"hi"
+b[0]                                 # O(1) — ⚠️ an INT (104), NOT b"h"
+b[0:1]                               # O(k) for k copied — but a SLICE is bytes → b"h"
+b.hex(), bytes.fromhex("6869")       # O(n) — to/from hex string
 
 # str <-> bytes — always an EXPLICIT encoding (utf-8 by default)
-"café".encode()                      # str → bytes → b"caf\xc3\xa9"
-b"caf\xc3\xa9".decode()              # bytes → str → "café"  (⚠️ UnicodeDecodeError on invalid bytes; .decode(errors="replace") to be lenient)
+"café".encode()                      # O(n) — str → bytes → b"caf\xc3\xa9"
+b"caf\xc3\xa9".decode()              # O(n) — bytes → str → "café"  (⚠️ UnicodeDecodeError on invalid bytes; .decode(errors="replace") to be lenient)
 # ⚠️ "abc" == b"abc" is False, and you can't concatenate str + bytes
 
 # bytearray — MUTABLE bytes; build/patch buffers in place (used in the socket examples)
-ba = bytearray(b"abc")
-ba[0] = 65                           # in-place edit → bytearray(b"Abc")
-ba.append(33); ba.extend(b"!!")      # grow like a list of bytes
-bytes(ba)                            # freeze back to immutable bytes
+ba = bytearray(b"abc")               # O(n)
+ba[0] = 65                           # O(1) — in-place edit → bytearray(b"Abc")
+ba.append(33); ba.extend(b"!!")      # O(1) append, O(k) extend, amortized — grow like a list of bytes
+bytes(ba)                            # O(n) — freeze back to immutable bytes
 
 # memoryview — zero-copy WINDOW into a bytes-like buffer; slice without copying
-mv = memoryview(big_buffer)
-chunk = mv[1024:2048]                # no copy — just a view (cheap on huge data)
-mv[0:2] = b"\x00\x00"                # writes THROUGH to the underlying bytearray
+mv = memoryview(big_buffer)          # O(1)
+chunk = mv[1024:2048]                # O(1) — no copy — just a view (cheap on huge data)
+mv[0:2] = b"\x00\x00"                # O(k) for k bytes written — writes THROUGH to the underlying bytearray
 
 # io.BytesIO — in-memory binary file object (file-like, but no disk)
 import io
-buf = io.BytesIO()
-buf.write(b"data")                   # pass anywhere a file handle is expected
-buf.getvalue()                       # → all bytes written so far
-buf.seek(0); buf.read()              # rewind + read like a real file
+buf = io.BytesIO()                   # O(1)
+buf.write(b"data")                   # O(k) amortized for k bytes — pass anywhere a file handle is expected
+buf.getvalue()                       # O(1) if shared, O(n) if copied — → all bytes written so far
+buf.seek(0); buf.read()              # O(1) seek, O(n) read — rewind + read like a real file
 # io.StringIO is the TEXT analog (in-memory text file)
 
 # Common use: serialize to memory instead of disk
 import pickle
-buf = io.BytesIO()
-pickle.dump(obj, buf)                # the "file" is really RAM
+buf = io.BytesIO()                   # O(1)
+pickle.dump(obj, buf)                # O(n) for ordinary data of serialized size n — the "file" is really RAM
 ```
 
 ---
@@ -293,34 +289,34 @@ pickle.dump(obj, buf)                # the "file" is really RAM
 ## Numbers
 
 ```python
-1 / 2          # 0.5 — float division ALWAYS
-1 // 2         # 0 — floor division (works on floats too: 3.7 // 2 == 1.0)
-2 ** 10        # 1024 — power (NOT ^)
-1 ^ 2          # XOR (bitwise) — ^ is NOT power in Python
-10 % 3         # modulo
-divmod(10, 3)  # (3, 1) — quotient and remainder together
-1 / 0          # ⚠️ ZeroDivisionError — also //, %, divmod; even 1.0/0.0 raises (no inf, unlike C)
+1 / 2          # O(1) for fixed-size operands — 0.5 — float division ALWAYS
+1 // 2         # O(1) for fixed-size operands — 0 — floor division (works on floats too: 3.7 // 2 == 1.0)
+2 ** 10        # O(log exponent) multiplications for positive exponents — 1024 — power (NOT ^)
+1 ^ 2          # O(1) for fixed-size operands — XOR (bitwise) — ^ is NOT power in Python
+10 % 3         # O(1) for fixed-size operands — modulo
+divmod(10, 3)  # O(1) for fixed-size operands — (3, 1) — quotient and remainder together
+1 / 0          # O(1) for fixed-size operands — ⚠️ ZeroDivisionError — also //, %, divmod; even 1.0/0.0 raises (no inf, unlike C)
 
 # int has arbitrary precision — no overflow
-10 ** 100      # works fine
+10 ** 100      # O(log exponent) multiplications as integers grow — works fine
 
 # Conversion
-int("42"), float("3.14"), str(42)    # ⚠️ ValueError if the string isn't a valid number
-int("ff", 16), int("1010", 2)        # bases (⚠️ ValueError if digits don't fit the base)
-hex(255), bin(10), oct(8)            # → "0xff", "0b1010", "0o10"
+int("42"), float("3.14"), str(42)    # Cost grows with digit count for numeric strings — ⚠️ ValueError if the string isn't a valid number
+int("ff", 16), int("1010", 2)        # O(digits) — bases (⚠️ ValueError if digits don't fit the base)
+hex(255), bin(10), oct(8)            # O(digits) — → "0xff", "0b1010", "0o10"
 
 # Math
 import math
-math.floor, math.ceil, math.sqrt, math.log, math.log2, math.log10
-math.inf, -math.inf, math.nan, math.isnan(x), math.isfinite(x)
+math.floor, math.ceil, math.sqrt, math.log, math.log2, math.log10  # O(1) for fixed-size operands
+math.inf, -math.inf, math.nan, math.isnan(x), math.isfinite(x)  # O(1) for fixed-size operands
 
 # Exact decimal math (money etc.)
 from decimal import Decimal
-Decimal("0.1") + Decimal("0.2")      # exactly Decimal("0.3")
+Decimal("0.1") + Decimal("0.2")      # O(1) for fixed-size operands — exactly Decimal("0.3")
 
 # Rationals
 from fractions import Fraction
-Fraction(1, 3) + Fraction(1, 6)      # Fraction(1, 2)
+Fraction(1, 3) + Fraction(1, 6)      # O(1) for fixed-size operands — Fraction(1, 2)
 ```
 
 ---
@@ -331,48 +327,48 @@ Fraction(1, 3) + Fraction(1, 6)      # Fraction(1, 2)
 from datetime import datetime, date, time, timedelta, timezone
 
 # Getting "now"
-datetime.now()                       # ⚠️ NAIVE local time (no tz attached)
-datetime.now(timezone.utc)           # aware UTC — prefer this for anything stored/compared
-date.today()                         # just the date
+datetime.now()                       # O(1) — ⚠️ NAIVE local time (no tz attached)
+datetime.now(timezone.utc)           # O(1) — aware UTC — prefer this for anything stored/compared
+date.today()                         # O(1) — just the date
 
 # ⚠️ datetime.utcnow() is deprecated (3.12) AND returns a naive value — don't use it.
 
 # Aware vs naive: a datetime with .tzinfo set is "aware", without is "naive".
 # ⚠️ You CANNOT compare or subtract a naive and an aware datetime — TypeError.
-dt.replace(tzinfo=timezone.utc)      # attach a tz to a naive dt (doesn't convert!)
-aware.astimezone(timezone.utc)       # CONVERT an aware dt to another tz
+dt.replace(tzinfo=timezone.utc)      # O(1) — attach a tz to a naive dt (doesn't convert!)
+aware.astimezone(timezone.utc)       # O(1) for fixed offsets — CONVERT an aware dt to another tz
 
 # Components
-dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second, dt.weekday()  # Mon=0
+dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second, dt.weekday()  # O(1) — Mon=0
 
 # Comparing & differencing — operators just work on like-kinded datetimes
-dt1 < dt2                            # chronological order
-delta = dt2 - dt1                    # → timedelta
-delta.days, delta.total_seconds()    # ⚠️ .seconds is the leftover <1day part, NOT the total
+dt1 < dt2                            # O(1) — chronological order
+delta = dt2 - dt1                    # O(1) — → timedelta
+delta.days, delta.total_seconds()    # O(1) — ⚠️ .seconds is the leftover <1day part, NOT the total
 
 # timedelta — arithmetic on durations
 from datetime import timedelta
-dt + timedelta(days=7, hours=3)
-timedelta(weeks=2) > timedelta(days=10)
+dt + timedelta(days=7, hours=3)  # O(1)
+timedelta(weeks=2) > timedelta(days=10)  # O(1)
 
 # Parse / format
-datetime.fromisoformat("2026-05-25T14:30:00+00:00")   # ISO string → datetime  (⚠️ ValueError if malformed)
-dt.isoformat()                                         # → "2026-05-25T14:30:00+00:00"
-datetime.strptime("25/05/2026", "%d/%m/%Y")            # parse custom format (⚠️ ValueError if it doesn't match)
-dt.strftime("%Y-%m-%d %H:%M")                          # format custom
+datetime.fromisoformat("2026-05-25T14:30:00+00:00")   # O(input length) for this format — ISO string → datetime  (⚠️ ValueError if malformed)
+dt.isoformat()                                         # O(output length) for this format — → "2026-05-25T14:30:00+00:00"
+datetime.strptime("25/05/2026", "%d/%m/%Y")            # O(input length) for this format — parse custom format (⚠️ ValueError if it doesn't match)
+dt.strftime("%Y-%m-%d %H:%M")                          # O(output length) for this format — format custom
 # codes: %Y year %m month %d day %H hour(24) %M min %S sec %z offset %A weekday
 
 # Unix timestamps (seconds since epoch, UTC)
-dt.timestamp()                                  # aware dt → float seconds
-datetime.fromtimestamp(ts, tz=timezone.utc)     # → aware dt
+dt.timestamp()                                  # O(1) — aware dt → float seconds
+datetime.fromtimestamp(ts, tz=timezone.utc)     # O(1) — → aware dt
 
 # ⚠️ Measuring ELAPSED time: use monotonic, NOT datetime/time.time().
 # Wall clocks can jump (NTP, DST) and go backwards. monotonic never does.
 import time
-t0 = time.monotonic()
+t0 = time.monotonic()                # O(1)
 do_work()
-elapsed = time.monotonic() - t0      # seconds (float)
-time.perf_counter()                  # highest-resolution monotonic clock for benchmarks
+elapsed = time.monotonic() - t0      # O(1) — seconds (float)
+time.perf_counter()                  # O(1) — highest-resolution monotonic clock for benchmarks
 time.sleep(1.5)                      # block this thread for N seconds
 ```
 
@@ -382,30 +378,30 @@ time.sleep(1.5)                      # block this thread for N seconds
 
 ```python
 # No C-style for. Always for-each.
-for i in range(10): ...              # 0..9
-for i in range(2, 10): ...           # 2..9
-for i in range(0, 10, 2): ...        # 0, 2, 4, 6, 8
-for i in range(10, 0, -1): ...       # 10..1 — stop is exclusive
+for i in range(10): ...              # O(n) for n iterations — 0..9
+for i in range(2, 10): ...           # O(n) for n iterations — 2..9
+for i in range(0, 10, 2): ...        # O(n) for n iterations — 0, 2, 4, 6, 8
+for i in range(10, 0, -1): ...       # O(n) for n iterations — 10..1 — stop is exclusive
 
 # Ternary
-value = "yes" if cond else "no"
+value = "yes" if cond else "no"  # O(1)
 
 # Truthiness — these are FALSY:
 # None, False, 0, 0.0, "", [], {}, set(), ()
 # Everything else is truthy.
 
 # for/while else — runs only if loop completes WITHOUT break
-for x in items:
-    if x == target:
+for x in items:                      # O(n)
+    if x == target:                  # O(1) per check
         break
 else:
     print("not found")               # only runs if no break
 
 # Walrus operator — assign-and-use
-if (n := len(data)) > 10:
+if (n := len(data)) > 10:  # O(1)
     print(f"too long: {n}")
 
-while (chunk := f.read(8192)):
+while (chunk := f.read(8192)):  # O(k) per k-byte chunk
     process(chunk)
 
 # Match statement (3.10+) — structural pattern matching, not just switch
@@ -414,7 +410,7 @@ match point:
     case (x, 0):                print(f"on x-axis at {x}")
     case (x, y) if x == y:      print("on diagonal")           # guard
     case Point(x=0, y=y):       print(f"on y-axis at {y}")     # class pattern
-    case [first, *rest]:        print(f"list starting {first}")
+    case [first, *rest]:        print(f"list starting {first}")  # O(n) to capture rest, plus formatting
     case {"name": name}:        print(f"dict with name={name}")
     case _:                     print("other")                  # default
 ```
@@ -427,9 +423,9 @@ match point:
 def f(
     x,              # required; positional or keyword
     y=10,           # optional (default 10); positional or keyword
-    *args,          # collects EXTRA positional args into a tuple
+    *args,          # O(k) to pack k extra arguments — collects EXTRA positional args into a tuple
     key=None,       # keyword-only (anything after *args is keyword-only)
-    **kwargs,       # collects EXTRA keyword args into a dict
+    **kwargs,       # O(k) to pack k extra arguments — collects EXTRA keyword args into a dict
 ):
     ...
 
@@ -451,24 +447,24 @@ g(1, 2, 3)                # ❌ kw_only must be passed by name
 
 # Type hints (NOT enforced at runtime — purely for tooling)
 def greet(name: str, count: int = 1) -> str:
-    return f"hi {name}" * count
+    return f"hi {name}" * count  # O(len(name) + output length)
 
 # ⚠️ Mutable default trap — default is evaluated ONCE at def time
 def bad(items=[]):           # DON'T — list is shared across calls
-    items.append(1)
+    items.append(1)          # O(1) amortized
     return items
 
 def good(items=None):        # DO this instead
-    if items is None:
-        items = []
+    if items is None:        # O(1) per check
+        items = []           # O(1)
     ...
 
 # Lambda — single expression only, no statements
 add = lambda a, b: a + b
 
 # Unpacking in calls
-f(*args, **kwargs)
-f(1, 2, *more, key="x", **extras)
+f(*args, **kwargs)  # O(k) to pack k extra arguments
+f(1, 2, *more, key="x", **extras)  # O(k) to pack k extra arguments
 ```
 
 ---
@@ -476,18 +472,18 @@ f(1, 2, *more, key="x", **extras)
 ## Comprehensions
 
 ```python
-[x*2 for x in lst]                            # list
-[x*2 for x in lst if x > 0]                   # with filter
-[x*y for x in xs for y in ys]                 # nested (xs is outer)
-[[x*y for x in xs] for y in ys]               # 2D
+[x*2 for x in lst]                            # O(n) — list
+[x*2 for x in lst if x > 0]                   # O(n) — with filter
+[x*y for x in xs for y in ys]                 # O(len(xs) × len(ys)) — nested (xs is outer)
+[[x*y for x in xs] for y in ys]               # O(len(xs) × len(ys)) — 2D
 
-{x for x in lst}                              # set
-{k: v for k, v in pairs}                      # dict
-(x*2 for x in lst)                            # generator expr — LAZY, not a tuple!
+{x for x in lst}                              # O(n) avg — set
+{k: v for k, v in pairs}                      # O(n) avg — dict
+(x*2 for x in lst)                            # O(1) setup, O(n) to exhaust — generator expr — LAZY, not a tuple!
 
 # Ternary INSIDE the expression (different position than filter)
-[x if x > 0 else 0 for x in lst]              # transform
-[x for x in lst if x > 0]                     # filter
+[x if x > 0 else 0 for x in lst]              # O(n) — transform
+[x for x in lst if x > 0]                     # O(n) — filter
 ```
 
 ---
@@ -495,15 +491,15 @@ f(1, 2, *more, key="x", **extras)
 ## Iteration helpers
 
 ```python
-for i, x in enumerate(lst): ...
-for i, x in enumerate(lst, start=1): ...
+for i, x in enumerate(lst): ...  # O(n)
+for i, x in enumerate(lst, start=1): ...  # O(n)
 
-for a, b in zip(xs, ys): ...                  # stops at SHORTEST
-zip(xs, ys, strict=True)                      # 3.10+ — raises if lengths differ
+for a, b in zip(xs, ys): ...                  # O(min(n, m)) to exhaust — stops at SHORTEST
+zip(xs, ys, strict=True)                      # O(1) setup, O(min(n, m) + 1) to exhaust or raise — 3.10+ — raises if lengths differ
 
 # Transpose / unzip
-nums, letters = zip(*[(1, "a"), (2, "b")])
-matrix_T = list(zip(*matrix))
+nums, letters = zip(*[(1, "a"), (2, "b")])  # O(n) for n input pairs
+matrix_T = list(zip(*matrix))  # O(rows × columns) for a rectangular matrix
 ```
 
 ---
@@ -516,15 +512,15 @@ A function containing `yield` becomes a generator: calling it returns a lazy ite
 def count_up_to(n):
     i = 0
     while i < n:
-        yield i             # pauses here; resumes on next next() call
+        yield i             # O(1) — pauses here; resumes on next next() call
         i += 1
 
-g = count_up_to(3)          # ⚠️ NOTHING has run yet — just returns a generator object
-next(g)                     # 0   — runs until first yield
-next(g)                     # 1
-next(g, "done")             # ⚠️ bare next() raises StopIteration once exhausted; pass a default to get it back instead
-list(count_up_to(3))        # [0, 1, 2]
-for x in count_up_to(3):    # the usual way to consume
+g = count_up_to(3)          # O(1) — ⚠️ NOTHING has run yet — just returns a generator object
+next(g)                     # O(1) — 0   — runs until first yield
+next(g)                     # O(1) — 1
+next(g, "done")             # O(1) — ⚠️ bare next() raises StopIteration once exhausted; pass a default to get it back instead
+list(count_up_to(3))        # O(n) — [0, 1, 2]
+for x in count_up_to(3):    # O(n) yields — the usual way to consume
     process(x)
 ```
 
@@ -535,24 +531,24 @@ Why bother: O(1) memory for arbitrarily long sequences, infinite streams, and cl
 def naturals():
     n = 0
     while True:
-        yield n
+        yield n  # O(1) per yield
         n += 1
 
 from itertools import islice
-list(islice(naturals(), 5))     # [0, 1, 2, 3, 4]
+list(islice(naturals(), 5))     # O(k) for first k items — [0, 1, 2, 3, 4]
 
 # Pipeline of generators — each stage is lazy, processes one item at a time
 def read_lines(path):
     with open(path) as f:
-        for line in f:
-            yield line.rstrip()
+        for line in f:  # O(line length)
+            yield line.rstrip()  # O(line length)
 
 def non_empty(lines):
-    for line in lines:
-        if line:
-            yield line
+    for line in lines:  # O(n) checks for n lines
+        if line:  # O(1) per check
+            yield line  # O(1) per yield
 
-for line in non_empty(read_lines("data.txt")):
+for line in non_empty(read_lines("data.txt")):  # O(total characters) before processing
     process(line)
 ```
 
@@ -561,16 +557,16 @@ for line in non_empty(read_lines("data.txt")):
 ```python
 def chain(*iterables):
     for it in iterables:
-        yield from it       # equivalent to: for x in it: yield x
+        yield from it       # O(n) for n items from this iterable — equivalent to: for x in it: yield x
 
 def flatten(nested):
     for item in nested:
         if isinstance(item, list):
             yield from flatten(item)    # recursion via yield from
         else:
-            yield item
+            yield item                  # O(1) per yield
 
-list(flatten([1, [2, [3, 4], 5], 6]))   # [1, 2, 3, 4, 5, 6]
+list(flatten([1, [2, [3, 4], 5], 6]))   # O(nodes + sum of leaf depths) — [1, 2, 3, 4, 5, 6]
 ```
 
 (Generator expressions like `(x*2 for x in lst)` are covered in [Comprehensions](#comprehensions) — same laziness, inline syntax.)
@@ -587,13 +583,13 @@ class Color(Enum):
     GREEN = auto()
     BLUE = auto()
 
-Color.RED                # <Color.RED: 1>
-Color.RED.name           # "RED"
-Color.RED.value          # 1
-Color(1)                 # lookup by VALUE → Color.RED
-Color["RED"]             # lookup by NAME → Color.RED
+Color.RED                # O(1) — <Color.RED: 1>
+Color.RED.name           # O(1) — "RED"
+Color.RED.value          # O(1) — 1
+Color(1)                 # O(1) avg — lookup by VALUE → Color.RED
+Color["RED"]             # O(1) avg — lookup by NAME → Color.RED
 
-for c in Color: ...      # iterate members
+for c in Color: ...      # O(n) — iterate members
 
 # StrEnum — members ARE strings, useful for APIs/serialization
 class Status(StrEnum):
@@ -612,21 +608,21 @@ class Dog:
     species = "Canis familiaris"     # CLASS variable — shared by ALL instances
 
     def __init__(self, name, age):   # constructor; self = the instance being built
-        self.name = name             # INSTANCE variables — unique per object
-        self.age = age
+        self.name = name             # O(1) avg — INSTANCE variables — unique per object
+        self.age = age               # O(1) avg
 
     def bark(self):                  # instance method — self is passed automatically
-        return f"{self.name} says woof"
+        return f"{self.name} says woof"  # O(output length)
 
-d = Dog("Rex", 3)                    # calls __init__ (you never call it directly)
-d.bark()                             # → "Rex says woof"  (d passed as self)
-d.name                               # "Rex"
-Dog.species                          # access class var via the class
+d = Dog("Rex", 3)                    # O(1) — calls __init__ (you never call it directly)
+d.bark()                             # O(output length) — → "Rex says woof"  (d passed as self)
+d.name                               # O(1) avg — "Rex"
+Dog.species                          # O(1) avg — access class var via the class
 
 # ⚠️ Mutable CLASS variable is shared across instances — classic trap
 class Bad:
     tricks = []                      # ONE list for the whole class
-    def add(self, t): self.tricks.append(t)
+    def add(self, t): self.tricks.append(t)  # O(1) amortized
 # fix: assign mutable state to self in __init__ instead (self.tricks = [])
 
 # Method types
@@ -646,7 +642,7 @@ class Circle:
     def __init__(self, r): self.r = r
     @property
     def area(self):                      # access as c.area, not c.area()
-        return 3.14159 * self.r ** 2
+        return 3.14159 * self.r ** 2     # O(1)
     @area.setter                         # optional — makes c.area = ... work
     def area(self, value): ...
 
@@ -654,12 +650,12 @@ class Circle:
 class Point:
     def __init__(self, x, y): self.x, self.y = x, y
     def __repr__(self):                  # for devs/debug; aim to be unambiguous
-        return f"Point({self.x}, {self.y})"
+        return f"Point({self.x}, {self.y})"  # O(output length)
     def __str__(self):                   # for users/print(); falls back to __repr__
 
 # Naming conventions (Python has no real "private" — enforced by convention)
-self._internal                          # single _ : "internal, don't touch" (just a hint)
-self.__mangled                          # double _ : name-mangled to _Class__mangled
+self._internal                          # O(1) avg — single _ : "internal, don't touch" (just a hint)
+self.__mangled                          # O(1) avg — double _ : name-mangled to _Class__mangled
                                         #            (avoids subclass clashes, NOT security)
 
 # Inheritance + super()
@@ -673,8 +669,8 @@ class Cat(Animal):
         self.indoor = indoor
     def speak(self): return "meow"       # override
 
-isinstance(c, Animal)                    # True — Cat IS-A Animal
-issubclass(Cat, Animal)                  # True
+isinstance(c, Animal)                    # O(inheritance depth) for this single-inheritance chain — True — Cat IS-A Animal
+issubclass(Cat, Animal)                  # O(inheritance depth) for this single-inheritance chain — True
 ```
 
 ---
@@ -691,8 +687,8 @@ class Point:
     label: str = "origin"
     tags: list[str] = field(default_factory=list)   # mutable default — MUST use field
 
-p = Point(1.0, 2.0)
-p == Point(1.0, 2.0, "origin", [])   # auto __eq__, __repr__, __init__
+p = Point(1.0, 2.0)                  # O(number of fields)
+p == Point(1.0, 2.0, "origin", [])   # O(fields inspected) plus field comparisons — auto __eq__, __repr__, __init__
 
 @dataclass(frozen=True)              # immutable + hashable (usable in sets/dict keys)
 class Vec:
@@ -714,7 +710,7 @@ class Box:
     w: int
     h: int
     def __post_init__(self):
-        self.area = self.w * self.h
+        self.area = self.w * self.h  # O(1)
 ```
 
 ---
@@ -749,7 +745,7 @@ class MyError(Exception):
 try:
     ...
 except* ValueError as eg:                    # handle just the ValueErrors
-    for e in eg.exceptions: ...
+    for e in eg.exceptions: ...              # O(n) for n matching children
 ```
 
 ---
@@ -758,7 +754,7 @@ except* ValueError as eg:                    # handle just the ValueErrors
 
 ```python
 with open("file.txt") as f:
-    data = f.read()
+    data = f.read()  # O(n)
 # file auto-closed here
 
 # Multiple
@@ -768,7 +764,7 @@ with open("a") as a, open("b") as b:
 # Custom — class-based
 class Timer:
     def __enter__(self):
-        self.t0 = time.time()
+        self.t0 = time.time()  # O(1)
         return self
     def __exit__(self, exc_type, exc, tb):
         print(time.time() - self.t0)
@@ -778,7 +774,7 @@ from contextlib import contextmanager
 
 @contextmanager
 def timer():
-    t0 = time.time()
+    t0 = time.time()  # O(1)
     try:
         yield
     finally:
@@ -790,7 +786,7 @@ with timer():
 # Useful contextlib helpers
 from contextlib import suppress, redirect_stdout, nullcontext
 with suppress(FileNotFoundError):
-    os.remove("maybe.txt")
+    os.remove("maybe.txt")  # O(1) filesystem calls
 ```
 
 ---
@@ -800,27 +796,27 @@ with suppress(FileNotFoundError):
 ```python
 from pathlib import Path
 
-p = Path("data") / "file.txt"        # / operator builds paths
-p.exists(), p.is_file(), p.is_dir()
-p.read_text(), p.write_text("...")   # ⚠️ read_* → FileNotFoundError if the path is missing
-p.read_bytes(), p.write_bytes(b"...")
+p = Path("data") / "file.txt"        # O(path length) — / operator builds paths
+p.exists(), p.is_file(), p.is_dir()  # O(1) stat calls per check
+p.read_text(), p.write_text("...")   # O(n) — ⚠️ read_* → FileNotFoundError if the path is missing
+p.read_bytes(), p.write_bytes(b"...")  # O(n)
 
-p.name           # "file.txt"
-p.stem           # "file"
-p.suffix         # ".txt"
-p.parent         # Path("data")
-p.parts          # ("data", "file.txt")
+p.name           # O(path length) worst case — "file.txt"
+p.stem           # O(path length) worst case — "file"
+p.suffix         # O(path length) worst case — ".txt"
+p.parent         # O(path length) worst case — Path("data")
+p.parts          # O(path length) worst case — ("data", "file.txt")
 p.absolute(), p.resolve()
-p.with_suffix(".bak")
-p.with_name("other.txt")
+p.with_suffix(".bak")  # O(path length)
+p.with_name("other.txt")  # O(path length)
 
-p.iterdir()                          # immediate children
-p.glob("*.py")                       # pattern
-p.rglob("*.py")                      # recursive
+p.iterdir()                          # O(entries scanned) for fixed-size names — immediate children
+p.glob("*.py")                       # O(entries scanned) for fixed-size names — pattern
+p.rglob("*.py")                      # O(entries visited) for fixed-size paths — recursive
 
-p.mkdir(parents=True, exist_ok=True)
-p.unlink(missing_ok=True)            # remove file
-p.rename(new)
+p.mkdir(parents=True, exist_ok=True)  # O(path depth) filesystem calls
+p.unlink(missing_ok=True)            # O(1) filesystem calls — remove file
+p.rename(new)                        # O(1) filesystem calls
 
 Path.home(), Path.cwd()
 ```
@@ -828,122 +824,120 @@ Path.home(), Path.cwd()
 ---
 
 ## collections module
-([⏱ complexity: deque](#deque))
 
 ```python
 from collections import defaultdict, Counter, deque, namedtuple, ChainMap
 
 # defaultdict — auto-creates missing values via the factory
-counts = defaultdict(int)
-counts["x"] += 1                     # no KeyError, starts at 0
+counts = defaultdict(int)            # O(1)
+counts["x"] += 1                     # O(1) avg — no KeyError, starts at 0
 
-groups = defaultdict(list)
-groups["a"].append(1)                # no "if 'a' not in groups" dance
+groups = defaultdict(list)           # O(1)
+groups["a"].append(1)                # O(1) avg, amortized append — no "if 'a' not in groups" dance
 
 # Counter — multiset
-c = Counter("abracadabra")           # {'a': 5, 'b': 2, 'r': 2, 'c': 1, 'd': 1}
-c.most_common(2)                     # [('a', 5), ('b', 2)]
+c = Counter("abracadabra")           # O(n) to build — {'a': 5, 'b': 2, 'r': 2, 'c': 1, 'd': 1}
+c.most_common(2)                     # O(u) for top 2 of u distinct keys — [('a', 5), ('b', 2)]
 
 # Increment / decrement a single key — missing keys read as 0 (no KeyError)
-c["x"] += 1                          # increment; the += is what inserts the key
-c["x"] -= 1                          # decrement; counts CAN go to 0 or negative
-c.update(["x", "y", "x"])            # +1 per occurrence
-c.update({"x": 5})                   # ⚠️ ADDS 5 (NOT dict.update, which REPLACES)
-c.subtract({"x": 3})                 # subtract counts (can go negative)
+c["x"] += 1                          # O(1) avg — increment; the += is what inserts the key
+c["x"] -= 1                          # O(1) avg — decrement; counts CAN go to 0 or negative
+c.update(["x", "y", "x"])            # O(m) avg for m incoming entries — +1 per occurrence
+c.update({"x": 5})                   # O(m) avg for m incoming entries — ⚠️ ADDS 5 (NOT dict.update, which REPLACES)
+c.subtract({"x": 3})                 # O(m) avg for m incoming entries — subtract counts (can go negative)
 
-c1 + c2                              # adds counts
-c1 - c2                              # subtract, clamped at 0
-c1 & c2                              # min, c1 | c2  → max
+c1 + c2                              # O(n + m) avg — adds counts
+c1 - c2                              # O(n + m) avg — subtract, clamped at 0
+c1 & c2                              # O(n) avg for &, O(n + m) avg for | — min, c1 | c2  → max
 
 # deque — O(1) at BOTH ends (lists are O(n) at the left)
 # ⚠️ A fast CONTAINER, not a thread channel. To pass work between threads with
 #    blocking/backpressure, use queue.Queue (see Concurrency: threading), not deque.
-d = deque([1, 2, 3])
-d.append(4); d.appendleft(0)
-d.pop(); d.popleft()
-d.extend([5, 6])
-d.extendleft([2, 1])                 # ⚠️ extends in REVERSE order: result is [1, 2, ...rest]
-d.rotate(1)                          # rightward: last element → front
-d.rotate(-1)                         # leftward: first element → back
-d = deque(maxlen=100)                # bounded — drops oldest when full
+d = deque([1, 2, 3])                 # O(n) to build, O(1) end indexing, O(n) middle indexing or value search/removal — d[i]: O(1) at either end, O(n) in the middle; membership/remove by value: O(n)
+d.append(4); d.appendleft(0)         # O(1)
+d.pop(); d.popleft()                 # O(1)
+d.extend([5, 6])                     # O(k) amortized for k added
+d.extendleft([2, 1])                 # O(k) amortized for k added — ⚠️ extends in REVERSE order: result is [1, 2, ...rest]
+d.rotate(1)                          # O(1) — rightward: last element → front
+d.rotate(-1)                         # O(1) — leftward: first element → back
+d = deque(maxlen=100)                # O(1) — bounded — drops oldest when full
 
-# OrderedDict
+# OrderedDict — od[key], key in od and del od[key] take O(1) avg. Value search takes O(n).
 # ⚠️ Regular dict preserves insertion order since 3.7, so plain dict covers most needs.
-# OrderedDict is still useful for:
+# To reach position i, walk i + 1 keys in O(i + 1). The brackets in od[i] look up the key i.
 from collections import OrderedDict
 
-od = OrderedDict([("a", 1), ("b", 2), ("c", 3)])
-od.move_to_end("a")                  # move to END
-od.move_to_end("a", last=False)      # move to FRONT
-od.popitem()                         # last (LIFO) — same as dict
-od.popitem(last=False)               # first (FIFO) — plain dict can't do this
+od = OrderedDict([("a", 1), ("b", 2), ("c", 3)])  # O(n) to build
+od.move_to_end("a")                  # O(1) avg — move to END
+od.move_to_end("a", last=False)      # O(1) avg — move to FRONT
+od.popitem()                         # O(1) avg — last (LIFO) — same as dict
+od.popitem(last=False)               # O(1) avg — first (FIFO) — plain dict can't do this
 
 # Equality is order-sensitive (dict's isn't)
-OrderedDict([("a",1),("b",2)]) == OrderedDict([("b",2),("a",1)])   # False
-{"a":1, "b":2} == {"b":2, "a":1}                                    # True
+OrderedDict([("a",1),("b",2)]) == OrderedDict([("b",2),("a",1)])   # O(n) avg — False
+{"a":1, "b":2} == {"b":2, "a":1}                                    # O(n) avg — True
 
 # move_to_end use case: track recency — touch a key to push it to the end,
 # so the oldest entry is always at the front (popitem(last=False) evicts it)
-touched = OrderedDict()
-touched["a"] = 1
-touched.move_to_end("a")             # "a" is now the most-recently-touched
-oldest = next(iter(touched))         # front = least-recently-touched
+touched = OrderedDict()              # O(1)
+touched["a"] = 1                     # O(1) avg to insert or update by key
+touched.move_to_end("a")             # O(1) avg — "a" is now the most-recently-touched
+oldest = next(iter(touched))         # O(1) — front = least-recently-touched
 
 # ChainMap — search multiple dicts in order (good for configs/scopes)
-cfg = ChainMap(overrides, defaults)
+cfg = ChainMap(overrides, defaults)  # O(m) for m maps, lookup O(m) avg, write O(1) avg
 ```
 
 ---
 
 ## heapq (priority queue)
-([⏱ complexity](#heapq))
 
 It's a **min-heap on a regular list**. There's no separate Heap class — `heapq` is a set of functions that operate on lists.
 
 ```python
 import heapq
 
-h = []
-heapq.heappush(h, 3)
-heapq.heappush(h, 1)
-heapq.heappush(h, 2)
-heapq.heappop(h)                     # 1 — always returns SMALLEST (IndexError if empty)
-h[0]                                 # peek at smallest without popping
+h = []                               # O(1)
+heapq.heappush(h, 3)                 # O(log n)
+heapq.heappush(h, 1)                 # O(log n)
+heapq.heappush(h, 2)                 # O(log n)
+heapq.heappop(h)                     # O(log n) — 1 — always returns SMALLEST (IndexError if empty)
+h[0]                                 # O(1) — peek at smallest without popping
 
 # ⚠️ A heap is NOT a sorted list. Only h[0] (the min) is meaningful — h[1], h[2]…
 # are in NO guaranteed order. You can't binary-search it or index "the 2nd smallest".
 # Need a fully-ordered list with random access / search? That's bisect, not heapq.
 
 # Heapify an existing list in place — O(n)
-nums = [5, 1, 3, 8, 2]
-heapq.heapify(nums)                  # nums is now a valid heap
+nums = [5, 1, 3, 8, 2]               # O(n) to build
+heapq.heapify(nums)                  # O(n) — nums is now a valid heap
 
 # Combined ops — more efficient than separate push + pop
-heapq.heappushpop(h, x)              # push then pop (smaller of new and existing min)
-heapq.heapreplace(h, x)              # pop then push (assumes h non-empty)
+heapq.heappushpop(h, x)              # O(log n) — push then pop (smaller of new and existing min)
+heapq.heapreplace(h, x)              # O(log n) — pop then push (assumes h non-empty)
 
 # Top-N without sorting the whole list — O(n log k)
-heapq.nlargest(3, nums)
-heapq.nsmallest(3, nums)
-heapq.nlargest(3, items, key=lambda x: x.score)
+heapq.nlargest(3, nums)  # O(n) for top 3, O(n log k) for 2 ≤ k ≤ n
+heapq.nsmallest(3, nums)  # O(n) for top 3, O(n log k) for 2 ≤ k ≤ n
+heapq.nlargest(3, items, key=lambda x: x.score)  # O(n) for top 3, O(n log k) for 2 ≤ k ≤ n
 
 # ⚠️ No built-in max-heap. Workaround: negate the values.
-heapq.heappush(h, -x)
-biggest = -heapq.heappop(h)
+heapq.heappush(h, -x)  # O(log n)
+biggest = -heapq.heappop(h)  # O(log n)
 
 # Priority queue with tuples: (priority, item)
 # Tuples compare LEXICOGRAPHICALLY — item by item, left to right: (1, "z") < (2, "a")
 # because 1 < 2 (the rest is never even looked at). That's WHY priority goes FIRST.
-heapq.heappush(pq, (3, "task A"))
-heapq.heappush(pq, (1, "task B"))
-heapq.heappop(pq)                    # (1, "task B") — smallest first element wins
+heapq.heappush(pq, (3, "task A"))    # O(log n)
+heapq.heappush(pq, (1, "task B"))    # O(log n)
+heapq.heappop(pq)                    # O(log n) — (1, "task B") — smallest first element wins
 
 # ⚠️ BEST PRACTICE for ties: either keep priorities unique, OR add a counter tiebreaker.
 # On a tie, tuple compare falls through to the item — crashes if items aren't comparable.
 # Counter also gives FIFO order among equal priorities (a nice bonus).
 import itertools
-counter = itertools.count()
-heapq.heappush(pq, (priority, next(counter), item))   # (priority, tiebreaker, item)
+counter = itertools.count()                           # O(1)
+heapq.heappush(pq, (priority, next(counter), item))   # O(log n) — (priority, tiebreaker, item)
 ```
 
 **Three priority queues — same heap underneath, pick by context:**
@@ -960,95 +954,49 @@ All three order by `(priority, item)` tuples — same lexicographic-comparison +
 
 ## bisect (binary search on a sorted list)
 
-Like `heapq`, it's functions over a plain list — but the list must be **fully sorted**, and it's for *searching*, not for repeatedly popping the min (that's `heapq`). ([complexity table ↓](#time-complexity-big-o-of-common-ops))
+Like `heapq`, it's functions over a plain list — but the list must be **fully sorted**, and it's for *searching*, not for repeatedly popping the min (that's `heapq`).
 
 ```python
 import bisect
 
-a = [1, 3, 4, 4, 7]                  # ⚠️ MUST be sorted ascending
+a = [1, 3, 4, 4, 7]                  # O(n) to build — ⚠️ MUST be sorted ascending
 
 # Insertion point — where x WOULD go to keep a sorted. The two variants differ on TIES:
-bisect.bisect_left(a, 4)             # 2 — leftmost spot (before existing 4s)
-bisect.bisect_right(a, 4)            # 4 — rightmost spot (after existing 4s); alias: bisect()
+bisect.bisect_left(a, 4)             # O(log n) — 2 — leftmost spot (before existing 4s)
+bisect.bisect_right(a, 4)            # O(log n) — 4 — rightmost spot (after existing 4s); alias: bisect()
 
 # Insert while staying sorted — ⚠️ search is O(log n) but the shift makes it O(n) overall
-bisect.insort(a, 5)                  # a → [1, 3, 4, 4, 5, 7]
+bisect.insort(a, 5)                  # O(n) — a → [1, 3, 4, 4, 5, 7]
 
 # Binary search "does x exist": bisect_left, then check the slot
-i = bisect.bisect_left(a, 4)
-found = i < len(a) and a[i] == 4
+i = bisect.bisect_left(a, 4)  # O(log n)
+found = i < len(a) and a[i] == 4  # O(1)
 
 # Count occurrences of x in O(log n)
-bisect.bisect_right(a, 4) - bisect.bisect_left(a, 4)   # 2
+bisect.bisect_right(a, 4) - bisect.bisect_left(a, 4)   # O(log n) — 2
 
 # Range query: how many elements in [lo, hi)
-bisect.bisect_left(a, hi) - bisect.bisect_left(a, lo)
+bisect.bisect_left(a, hi) - bisect.bisect_left(a, lo)  # O(log n)
 
 # Classic: map a value into a bucket (grades, tiers)
 grades = "FDCBA"
-breaks = [60, 70, 80, 90]
-grades[bisect.bisect(breaks, score)]      # score=85 → "B"
+breaks = [60, 70, 80, 90]                 # O(n) to build
+grades[bisect.bisect(breaks, score)]      # O(log n) — score=85 → "B"
 
 # key= (3.10+) — search by a computed field, no separate key-list needed
-bisect.bisect_left(rows, target_id, key=lambda r: r.id)
+bisect.bisect_left(rows, target_id, key=lambda r: r.id)  # O(log n)
 ```
 
 ---
 
-## Time complexity (Big-O of common ops)
+## Complexity traps
 
-CPython, average case. The ones interviewers probe are flagged ⚠️.
-
-### list
-Dynamic array.
-
-| Operation | Cost | |
-|---|---|---|
-| `lst[i]` get/set | **O(1)** | direct index |
-| `append(x)` / `pop()` | **O(1)** | amortized; at the END |
-| `insert(0, x)` / `pop(0)` | **O(n)** ⚠️ | shifts everything — use `deque` for a queue |
-| `insert(i, x)` / `del lst[i]` | **O(n)** | shift after `i` |
-| `x in lst` | **O(n)** ⚠️ | linear scan — use a `set` for membership |
-| `.index(x)` / `.count(x)` / `min` / `max` / `sum` | **O(n)** | full scan |
-| `lst[a:b]` slice | **O(b−a)** | copies the range |
-| `.sort()` | **O(n log n)** | |
-| `len(lst)` | **O(1)** | stored, not counted |
-
-### deque
-O(1) at BOTH ends — that's the point.
-
-| Operation | Cost | |
-|---|---|---|
-| `append` / `appendleft` / `pop` / `popleft` | **O(1)** | vs list's O(n) on the left |
-| `d[i]` access in the middle | **O(n)** ⚠️ | not an array — no random access |
-
-### dict and set
-Hash-based.
-
-| Operation | Cost | |
-|---|---|---|
-| get / set / del by key, `x in d`, `s.add` | **O(1)** | average; O(n) worst case (pathological hashes) |
-| iterate | **O(n)** | |
-| `a & b` set intersection | **O(min(len))** | |
-| `a \| b` union / `a - b` difference | **O(len)** | |
-
-### heapq
-Binary heap on a list.
-
-| Operation | Cost | |
-|---|---|---|
-| `heappush` / `heappop` | **O(log n)** | |
-| `h[0]` peek smallest | **O(1)** | |
-| `heapify(lst)` | **O(n)** ⚠️ | NOT O(n log n) — build is linear |
-| `nlargest(k)` / `nsmallest(k)` | **O(n log k)** | beats sort-then-slice for small k |
-
-### str
-
-| Operation | Cost | |
-|---|---|---|
-| `s[i]`, `len(s)` | **O(1)** | |
-| `+=` in a loop | **O(n²)** ⚠️ | strings are immutable — use `"".join(parts)` → O(n) |
-| `x in s` substring | **O(n·m)** | worst case |
+- ⚠️ **Draining a list from the front.** Each `lst.pop(0)` shifts the remaining items. Draining n items takes **O(n²)**. A deque drains in **O(n)** with `popleft()`.
+- ⚠️ **Testing list membership in a loop.** Checking `x in lst` for n queries against an n-item list can take **O(n²)**. For hashable items, build `seen = set(lst)` once and check `x in seen` for **O(n)** total on average.
+- ⚠️ **Indexing through a deque.** Access near the middle takes **O(n)**, so reading every `d[i]` in index order takes **O(n²)**. Direct iteration with `for x in d` takes **O(n)**.
+- ⚠️ **Inserting into a sorted list.** `bisect.insort(a, x)` finds the position in **O(log n)**, then shifts up to n items. One insertion costs **O(n)** in the worst case.
+- ⚠️ **Building a heap one push at a time.** Pushing n existing items individually can take **O(n log n)**. If they're already in a list, `heapq.heapify(items)` builds the heap in place in **O(n)**.
+- ⚠️ **Growing a string in a loop.** Repeated `s += part` can copy the accumulated prefix each time and take **O(n²)** for n short pieces. `"".join(parts)` takes **O(number of parts + output length)**.
 
 ---
 
@@ -1057,21 +1005,21 @@ Binary heap on a list.
 ```python
 import itertools as it
 
-it.chain([1,2], [3,4])               # 1,2,3,4 — flatten one level
-it.chain.from_iterable(list_of_lists)
-it.product([1,2], [3,4])             # cartesian: (1,3),(1,4),(2,3),(2,4)
-it.combinations([1,2,3], 2)          # (1,2),(1,3),(2,3)
-it.permutations([1,2,3], 2)          # all 2-orderings
-it.groupby(sorted_lst, key=fn)       # ⚠️ requires SORTED input
-it.accumulate([1,2,3,4])             # 1,3,6,10 — running sum (or any binop)
-it.accumulate([3,1,4,1,5], max)      # 3,3,4,4,5
-it.takewhile(pred, iterable)         # take while true, stop at first false
-it.dropwhile(pred, iterable)         # drop while true, then take rest
-it.islice(iterable, 5, 10)           # slicing for ANY iterable
-it.count(start=0, step=1)            # infinite counter
-it.cycle(iterable)                   # infinite cycle
-it.repeat(x, n)
-it.pairwise([1,2,3,4])               # (1,2),(2,3),(3,4) — 3.10+
+it.chain([1,2], [3,4])               # O(n + m) to exhaust — 1,2,3,4 — flatten one level
+it.chain.from_iterable(list_of_lists)  # O(iterables + items) to exhaust
+it.product([1,2], [3,4])             # O(n + m) setup, O(n × m) pairs — cartesian: (1,3),(1,4),(2,3),(2,4)
+it.combinations([1,2,3], 2)          # O(n) setup, O(n²) pairs here — (1,2),(1,3),(2,3)
+it.permutations([1,2,3], 2)          # O(n) setup, O(n²) pairs here — all 2-orderings
+it.groupby(sorted_lst, key=fn)       # O(n) key calls to exhaust — ⚠️ requires SORTED input
+it.accumulate([1,2,3,4])             # O(1) per result — 1,3,6,10 — running sum (or any binop)
+it.accumulate([3,1,4,1,5], max)      # O(1) per result — 3,3,4,4,5
+it.takewhile(pred, iterable)         # O(k + 1) checks for k yielded — take while true, stop at first false
+it.dropwhile(pred, iterable)         # O(k + 1) to skip k, then O(1) per item — drop while true, then take rest
+it.islice(iterable, 5, 10)           # O(stop) input steps to exhaust — slicing for ANY iterable
+it.count(start=0, step=1)            # O(1) per item — infinite counter
+it.cycle(iterable)                   # O(1) per item — infinite cycle
+it.repeat(x, n)                      # O(1) per item
+it.pairwise([1,2,3,4])               # O(1) per result — (1,2),(2,3),(3,4) — 3.10+
 ```
 
 ---
@@ -1081,14 +1029,14 @@ it.pairwise([1,2,3,4])               # (1,2),(2,3),(3,4) — 3.10+
 ```python
 from functools import partial, reduce, cache, lru_cache, wraps
 
-add5 = partial(lambda x, y: x + y, 5)   # pre-bind args
+add5 = partial(lambda x, y: x + y, 5)   # O(k) to bind k arguments — pre-bind args
 
-reduce(lambda a, b: a + b, [1, 2, 3], 0)  # 6 — fold-left
+reduce(lambda a, b: a + b, [1, 2, 3], 0)  # O(n) — 6 — fold-left
 
-@cache                                   # unbounded memoization (3.9+)
-def fib(n): return n if n < 2 else fib(n-1) + fib(n-2)
+@cache                                   # O(1) avg hit, miss adds function cost — unbounded memoization (3.9+)
+def fib(n): return n if n < 2 else fib(n-1) + fib(n-2)  # O(n) additions on a cold cache, O(n²) bit work
 
-@lru_cache(maxsize=128)                  # bounded LRU memoization
+@lru_cache(maxsize=128)                  # O(1) avg hit, miss adds function cost — bounded LRU memoization
 def slow(x): ...
 
 @wraps(original)                         # preserve name/doc in decorators
@@ -1106,47 +1054,47 @@ import re
 
 # Compile once, reuse — or use the module-level fns (they compile + cache internally,
 # so re.search(pat, s) is fine for one-offs; compile for hot loops / readability).
-pat = re.compile(r"\d+")             # ⚠️ ALWAYS raw strings — otherwise \d \w \b are escapes
+pat = re.compile(r"\d+")             # O(1) for this fixed pattern — ⚠️ ALWAYS raw strings — otherwise \d \w \b are escapes
 
 # search vs match vs fullmatch — the classic gotcha
-re.search(r"\d+", "abc123")          # finds ANYWHERE → match for "123"
-re.match(r"\d+", "abc123")           # ⚠️ anchors at START only → None here
-re.fullmatch(r"\d+", "123")          # whole string must match → ok; "12a" → None
+re.search(r"\d+", "abc123")          # O(n) — finds ANYWHERE → match for "123"
+re.match(r"\d+", "abc123")           # O(n) — ⚠️ anchors at START only → None here
+re.fullmatch(r"\d+", "123")          # O(n) — whole string must match → ok; "12a" → None
 # match/fullmatch anchor for you — no need for a leading ^
 
 # Match objects are truthy on success, None on failure — CHECK before using
-m = re.search(r"(\d+)-(\d+)", "12-34")
-if m:                                # ⚠️ None is falsy; never .group() without checking
-    m.group(0)                       # "12-34" — the WHOLE match
-    m.group(1), m.group(2)           # "12", "34" — captured groups (1-indexed!)
-    m.groups()                       # ("12", "34") — all groups as a tuple
-    m.start(), m.end(), m.span()     # positions in the original string
+m = re.search(r"(\d+)-(\d+)", "12-34")  # O(n²) worst, e.g. digits without a dash
+if m:                                # O(1) per check — ⚠️ None is falsy; never .group() without checking
+    m.group(0)                       # O(k) for k captured characters here — "12-34" — the WHOLE match
+    m.group(1), m.group(2)           # O(k) for k captured characters here — "12", "34" — captured groups (1-indexed!)
+    m.groups()                       # O(k) for k captured characters here — ("12", "34") — all groups as a tuple
+    m.start(), m.end(), m.span()     # O(1) — positions in the original string
 
 # Named groups — (?P<name>...)
-m = re.search(r"(?P<y>\d{4})-(?P<mo>\d{2})", "2026-05")
-m.group("y"), m.group("mo")          # "2026", "05"
-m.groupdict()                        # {"y": "2026", "mo": "05"}
+m = re.search(r"(?P<y>\d{4})-(?P<mo>\d{2})", "2026-05")  # O(n)
+m.group("y"), m.group("mo")          # O(k) for k captured characters here — "2026", "05"
+m.groupdict()                        # O(k) for k captured characters here — {"y": "2026", "mo": "05"}
 
 # Find all matches
-re.findall(r"\d+", "a1b22c333")      # ['1', '22', '333'] — list of STRINGS
-re.findall(r"(\w)(\d)", "a1b2")      # [('a','1'), ('b','2')] — ⚠️ list of TUPLES when >1 group
-re.finditer(r"\d+", "a1b22")         # iterator of Match objects — use when you want .span() etc.
+re.findall(r"\d+", "a1b22c333")      # O(n) — ['1', '22', '333'] — list of STRINGS
+re.findall(r"(\w)(\d)", "a1b2")      # O(n) — [('a','1'), ('b','2')] — ⚠️ list of TUPLES when >1 group
+re.finditer(r"\d+", "a1b22")         # O(1) setup, O(n) total here — iterator of Match objects — use when you want .span() etc.
 
 # Substitute
-re.sub(r"\s+", " ", messy)           # collapse whitespace runs → single space
-re.sub(r"(\d+)", r"[\1]", "x42")     # \1 = backref to group 1 in replacement → "x[42]"
-re.sub(r"\d+", lambda m: str(int(m.group()) * 2), "a3")  # replacement can be a FUNCTION → "a6"
-re.subn(r"\d", "#", "a1b2")          # like sub but returns (new_string, num_replacements)
+re.sub(r"\s+", " ", messy)           # O(n) — collapse whitespace runs → single space
+re.sub(r"(\d+)", r"[\1]", "x42")     # O(n) — \1 = backref to group 1 in replacement → "x[42]"
+re.sub(r"\d+", lambda m: str(int(m.group()) * 2), "a3")  # O(n) scan + numeric conversions — replacement can be a FUNCTION → "a6"
+re.subn(r"\d", "#", "a1b2")          # O(n) — like sub but returns (new_string, num_replacements)
 
 # Split — delimiters dropped; a CAPTURE group in the pattern keeps them in the result
-re.split(r"[,;]\s*", "a, b;c")       # ['a', 'b', 'c']
+re.split(r"[,;]\s*", "a, b;c")       # O(n) — ['a', 'b', 'c']
 
 # Flags (pass as last arg; combine with |):
 #   re.IGNORECASE / re.I   case-insensitive
 #   re.MULTILINE  / re.M   ^ and $ match at every line, not just string start/end
 #   re.DOTALL     / re.S   . also matches newline (normally it does NOT)
 #   re.VERBOSE    / re.X   ignore whitespace + allow # comments in the pattern
-re.search(r"abc", s, re.I | re.M)
+re.search(r"abc", s, re.I | re.M)  # O(n)
 
 # Token cheat: \d digit  \w word char  \s whitespace  \b word boundary  . any (not \n)
 #   quantifiers * + ? {m,n}   [...] char class   (?:...) non-capturing group
@@ -1184,17 +1132,17 @@ UserId = int                         # older
 # Generics
 T = TypeVar("T")
 def first(xs: list[T]) -> T:
-    return xs[0]
+    return xs[0]  # O(1)
 
 # 3.12+ generic syntax (cleaner)
 def first[T](xs: list[T]) -> T:
-    return xs[0]
+    return xs[0]  # O(1)
 
 # Structural typing
 class HasName(Protocol):
     name: str
 def greet(x: HasName) -> str:
-    return f"hi {x.name}"
+    return f"hi {x.name}"  # O(output length)
 ```
 
 ---
@@ -1210,7 +1158,7 @@ No framework needed — it's just "pass dependencies IN via `__init__` instead o
 
 class SignupService:
     def __init__(self, mailer):              # ← injected here, not constructed inside
-        self.mailer = mailer                 # store it; the service doesn't pick the impl
+        self.mailer = mailer                 # O(1) avg — store it; the service doesn't pick the impl
 
     def register(self, email):
         self.mailer.send(email, "welcome")
@@ -1223,11 +1171,11 @@ service = SignupService(SmtpMailer())
 # Tests: inject a fake — no mock/patch needed, just any object with a .send()
 class FakeMailer:
     def __init__(self): self.sent = []
-    def send(self, to, body): self.sent.append((to, body))
+    def send(self, to, body): self.sent.append((to, body))  # O(1) amortized
 
-fake = FakeMailer()
+fake = FakeMailer()  # O(1)
 SignupService(fake).register("a@b.com")
-assert fake.sent == [("a@b.com", "welcome")]
+assert fake.sent == [("a@b.com", "welcome")]  # O(n) for n compared items
 
 # ⚠️ Anti-pattern: building the dependency inside hardwires it & blocks testing
 class Bad:
@@ -1244,45 +1192,45 @@ import threading, time
 
 def worker(name, delay):
     time.sleep(delay)
-    print(f"done {name}")
+    print(f"done {name}")  # O(output length)
 
 t = threading.Thread(target=worker, args=("a", 1))
 t.start()
 t.join()                             # block until finished
 
 # Multiple
-threads = [threading.Thread(target=worker, args=(n, 1)) for n in "abc"]
-for t in threads: t.start()
-for t in threads: t.join()
+threads = [threading.Thread(target=worker, args=(n, 1)) for n in "abc"]  # O(n) thread operations
+for t in threads: t.start()  # O(n) thread operations
+for t in threads: t.join()  # O(n) thread operations
 
 # Synchronization primitives — all support `with` (acquire/release) where it makes sense
 
 # Lock — mutual exclusion; one holder at a time. The default choice.
-lock = threading.Lock()
+lock = threading.Lock()              # O(1)
 with lock:
     shared_state += 1
 lock.acquire(timeout=5)              # non-with form; returns False if it times out
 
 # RLock — reentrant: the SAME thread can acquire it multiple times without deadlocking
-rlock = threading.RLock()            # use when a locked method calls another locked method
+rlock = threading.RLock()            # O(1) — use when a locked method calls another locked method
 
 # Semaphore — allow up to N concurrent holders (e.g. cap to 10 in-flight requests)
-sem = threading.Semaphore(10)
+sem = threading.Semaphore(10)  # O(1)
 with sem: ...
 # BoundedSemaphore — same, but raises if released more times than acquired (catches bugs)
 
 # Event — one-shot/broadcast flag; any number of waiters wake when it's set
-ready = threading.Event()
+ready = threading.Event()            # O(1)
 ready.wait()                         # block until set (optional timeout=)
-ready.set(); ready.clear(); ready.is_set()
+ready.set(); ready.clear(); ready.is_set()  # O(w) to signal w waiters
 
 # Condition — use when the question is "is this ARBITRARY PREDICATE over shared mutable
 # state true right now?" (vs Event = one-shot boolean "did X happen?"). Waiter re-checks
 # the predicate on each wake; whoever mutates the state calls notify() to prompt a re-check.
 # ⚠️ A Condition IS a lock — every thread touching that state must use THIS same lock (via
 #    `with cond:`), never a separate Lock alongside it, or there's no mutual exclusion.
-cond = threading.Condition()              # creates its own internal lock
-cond = threading.Condition(existing_lock) # OR wrap a lock you already have: adds wait/notify
+cond = threading.Condition()              # O(1) — creates its own internal lock
+cond = threading.Condition(existing_lock) # O(1) — OR wrap a lock you already have: adds wait/notify
                                           # to it without introducing a second lock
 with cond:                                # acquires the lock (same one `with existing_lock` takes)
     cond.wait_for(lambda: queue_has_items)   # releases lock while waiting, reacquires on wake
@@ -1290,27 +1238,27 @@ with cond:                                # mutator side MUST also hold the lock
     queue.append(x); cond.notify()           # notify()/notify_all() — wake waiter(s) to re-check
 
 # Barrier — N threads block until all N have arrived, then all proceed together
-barrier = threading.Barrier(3)
+barrier = threading.Barrier(3)       # O(1)
 barrier.wait()                       # returns once the 3rd thread arrives
 
 # queue.Queue — thread-safe producer/consumer channel (NOT the same as collections.deque,
 # which is just a fast container with no blocking/backpressure). This is how threads hand
 # work to each other. (asyncio.Queue is the async-task analog — see asyncio section.)
 import queue
-q = queue.Queue(maxsize=100)         # 0 = unbounded; maxsize gives backpressure
-q.put(item)                          # blocks if full (timeout= optional)
-item = q.get()                       # blocks until an item is available
-q.task_done()                        # mark the just-gotten item as processed
+q = queue.Queue(maxsize=100)         # O(1) — 0 = unbounded; maxsize gives backpressure
+q.put(item)                          # O(1) queue work per item, plus waiting — blocks if full (timeout= optional)
+item = q.get()                       # O(1) queue work per item, plus waiting — blocks until an item is available
+q.task_done()                        # O(1) count update, O(w) if waking w joiners — mark the just-gotten item as processed
 q.join()                             # block until every put item has been task_done'd
 # variants: queue.LifoQueue (stack), queue.PriorityQueue (min-heap of (priority, item))
 
 # Stopping consumers: send a SENTINEL ("poison pill") — a unique marker meaning "no more work".
 # Each consumer that sees it puts it back (for the others) and exits. One per worker also works.
-STOP = object()                      # unique sentinel; `is` comparison, never collides with data
+STOP = object()                      # O(1) — unique sentinel; `is` comparison, never collides with data
 def consumer(q):
-    while (item := q.get()) is not STOP:
+    while (item := q.get()) is not STOP:  # O(1) queue work per item, plus waiting
         process(item)
-    q.put(STOP)                      # re-queue so sibling consumers also see it, then return
+    q.put(STOP)                      # O(1) queue work per item, plus waiting — re-queue so sibling consumers also see it, then return
 # producer: after all real items, put STOP once per consumer (or once + re-queue as above)
 
 # Daemon — dies with main program (won't keep process alive)
@@ -1318,13 +1266,13 @@ t = threading.Thread(target=worker, daemon=True)
 
 # ⚠️ Threads CANNOT be cancelled from outside. threading.Thread has no .cancel().
 # Cooperative stop: share an Event; the worker polls it and exits on its own.
-stop = threading.Event()
+stop = threading.Event()             # O(1)
 def worker():
-    while not stop.is_set():         # check the flag each iteration
+    while not stop.is_set():         # O(1) — check the flag each iteration
         do_a_chunk_of_work()
         stop.wait(1.0)               # nicer than time.sleep — wakes early when set
 # main thread, to stop it:
-stop.set(); t.join()                 # signal, then wait for the worker to finish
+stop.set(); t.join()                 # O(w) to signal w waiters, then waits for worker — signal, then wait for the worker to finish
 # (There's a ctypes hack to inject an exception — don't.)
 
 # ⚠️ GIL: Python threads do NOT parallelize CPU-bound work.
@@ -1347,33 +1295,33 @@ with ThreadPoolExecutor(max_workers=8) as ex:
     result = fut.result()            # blocks until done; re-raises exception
 
     # Many tasks
-    futures = [ex.submit(fetch, url) for url in urls]
-    for f in as_completed(futures):  # yields as each completes (any order)
+    futures = [ex.submit(fetch, url) for url in urls]  # O(n) submissions
+    for f in as_completed(futures):  # O(n) bookkeeping for n futures — yields as each completes (any order)
         print(f.result())
 
 # Map — parallel; results in INPUT order, raises on first failure
 with ThreadPoolExecutor(max_workers=8) as ex:
-    for result in ex.map(fetch, urls):
+    for result in ex.map(fetch, urls):  # O(n) submissions
         print(result)
 
 # CPU-bound — same API, swap the class
 with ProcessPoolExecutor() as ex:
-    results = list(ex.map(heavy_calc, inputs))
+    results = list(ex.map(heavy_calc, inputs))  # O(n) submissions
 
 # Future API
-fut.done()
+fut.done()                           # O(1)
 fut.cancel()                         # ⚠️ returns True only if NOT yet running.
                                      # Once started, returns False — workers can't
                                      # be interrupted (same constraint as threading).
 fut.result(timeout=5)                # blocks; TimeoutError if not done
 fut.exception()                      # returns the exception (doesn't raise)
-fut.add_done_callback(cb)
+fut.add_done_callback(cb)            # O(1) amortized to register, or runs cb if done
 ```
 
 ⚠️ **Recursive submission gotcha** — exiting the `with` block calls `shutdown(wait=True)`, which waits for in-flight tasks BUT also rejects any new submissions. If worker tasks submit more work to the same executor, the main thread *must* block inside the `with` block — otherwise it falls off the end, shutdown begins, and grandchildren's `submit()` calls raise `RuntimeError: cannot schedule new futures after shutdown`.
 
 ```python
-done = threading.Event()
+done = threading.Event()             # O(1)
 with ThreadPoolExecutor() as ex:
     ex.submit(seed_task, ex, done)   # may itself submit more tasks to ex
     done.wait()                      # ⚠️ keeps the `with` block alive
@@ -1390,7 +1338,7 @@ import asyncio
 
 async def fetch(url):
     await asyncio.sleep(1)           # yields control — DON'T use time.sleep here
-    return f"data from {url}"
+    return f"data from {url}"        # O(output length)
 
 # Top-level entry — creates and runs an event loop
 asyncio.run(main())
@@ -1403,12 +1351,12 @@ result = await fetch(url)            # one at a time, sequential
 
 ```python
 # gather — start all, wait for all, return results in input order
-results = await asyncio.gather(
+results = await asyncio.gather(  # O(n) bookkeeping for n coroutines
     fetch("a"), fetch("b"), fetch("c"),
 )
 
 # return_exceptions=True → exceptions land in results instead of raising
-results = await asyncio.gather(*coros, return_exceptions=True)
+results = await asyncio.gather(*coros, return_exceptions=True)  # O(n) task bookkeeping, plus coroutine work
 
 # Schedule without awaiting yet
 task = asyncio.create_task(fetch("a"))
@@ -1435,7 +1383,7 @@ async def worker(item):
         await process(item)
 
 async with asyncio.TaskGroup() as tg:
-    for item in items:
+    for item in items:                     # O(n) submissions
         tg.create_task(worker(item))       # created together; run as the gate allows
 ```
 
@@ -1500,19 +1448,19 @@ async with asyncio.timeout(2.0):
 ### wait — lower-level than gather
 
 ```python
-done, pending = await asyncio.wait(
+done, pending = await asyncio.wait(        # O(n) bookkeeping for n futures
     tasks,
     timeout=5,
     return_when=asyncio.FIRST_COMPLETED,   # or ALL_COMPLETED, FIRST_EXCEPTION
 )
-for p in pending:
+for p in pending:                          # O(n) cancellation requests
     p.cancel()
 ```
 
 ### as_completed — process results as they finish
 
 ```python
-for coro in asyncio.as_completed(coros):
+for coro in asyncio.as_completed(coros):  # O(n) results, plus task work
     result = await coro
     print(result)
 ```
@@ -1525,15 +1473,15 @@ async def fetch_pages(start):
     url = start
     while url:
         page = await get(url)        # can await between yields
-        yield page                   # lazy — one page at a time, O(1) memory
+        yield page                   # O(1) per yield — lazy — one page at a time, O(1) memory
         url = page.next_url
 
-async for page in fetch_pages(start):    # ⚠️ async for, NOT for (the same `async for` the streams use)
+async for page in fetch_pages(start):    # O(n) async iterations — ⚠️ async for, NOT for (the same `async for` the streams use)
     process(page)
 
 # Async comprehensions (3.6+) — async for / await inside the comprehension
-pages = [p async for p in fetch_pages(start)]
-kept  = [x async for x in aiter() if await keep(x)]
+pages = [p async for p in fetch_pages(start)]  # O(n) async iterations
+kept  = [x async for x in aiter() if await keep(x)]  # O(n) async iterations
 
 # Protocol behind it: __aiter__ returns the iterator, __anext__ is a coroutine that raises
 # StopAsyncIteration when done — rarely hand-written; async generators cover real use.
@@ -1568,49 +1516,49 @@ async with connection(dsn) as conn:
 ### Async sync primitives
 
 ```python
-lock = asyncio.Lock()
+lock = asyncio.Lock()  # O(1)
 async with lock: ...
 
-sem = asyncio.Semaphore(10)          # limit concurrency (e.g. 10 in-flight requests)
+sem = asyncio.Semaphore(10)          # O(1) — limit concurrency (e.g. 10 in-flight requests)
 async with sem: ...
 
-event = asyncio.Event()
+event = asyncio.Event()  # O(1)
 await event.wait()
-event.set()
+event.set()  # O(w) for w waiters
 
-queue = asyncio.Queue(maxsize=100)   # 0 (default) = unbounded
-await queue.put(x)                   # blocks if full
-queue.put_nowait(x)                  # raises QueueFull if full
-x = await queue.get()                # blocks if empty
-queue.get_nowait()                   # raises QueueEmpty if empty
-queue.qsize(), queue.empty(), queue.full()
-queue.task_done()                    # mark current item processed
+queue = asyncio.Queue(maxsize=100)   # O(1) — 0 (default) = unbounded
+await queue.put(x)                   # O(1) FIFO work per item, excluding waits/wakeups — blocks if full
+queue.put_nowait(x)                  # O(1) FIFO work per item, excluding waits/wakeups — raises QueueFull if full
+x = await queue.get()                # O(1) FIFO work per item, excluding waits/wakeups — blocks if empty
+queue.get_nowait()                   # O(1) FIFO work per item, excluding waits/wakeups — raises QueueEmpty if empty
+queue.qsize(), queue.empty(), queue.full()  # O(1)
+queue.task_done()                    # O(1) count update, O(w) when signaling w waiters — mark current item processed
 await queue.join()                   # wait until all put items are task_done
 
 # Variants
-asyncio.PriorityQueue()              # min-heap; items should be (priority, data)
-asyncio.LifoQueue()                  # stack
+asyncio.PriorityQueue()              # O(log n) per put/get — min-heap; items should be (priority, data)
+asyncio.LifoQueue()                  # O(1) amortized per put/get — stack
 
 # Producer / consumer pattern
 async def producer(q):
-    for item in items:
-        await q.put(item)
+    for item in items:  # O(n) iterations
+        await q.put(item)  # O(1) FIFO work per item, excluding waits/wakeups
 
 async def consumer(q):
     while True:
-        item = await q.get()
+        item = await q.get()  # O(1) FIFO work per item, excluding waits/wakeups
         try:
             await process(item)
         finally:
-            q.task_done()
+            q.task_done()  # O(1) count update, O(w) when signaling w waiters
 
 # Stopping: same SENTINEL ("poison pill") idea as queue.Queue (see threading).
 # Alternative for asyncio: await q.join() to drain, then just .cancel() the consumer tasks.
-STOP = object()
+STOP = object()                      # O(1) per check
 async def consumer(q):
-    while (item := await q.get()) is not STOP:
+    while (item := await q.get()) is not STOP:  # O(1) FIFO work per item, excluding waits/wakeups
         await process(item)
-    await q.put(STOP)                # pass it on to sibling consumers
+    await q.put(STOP)                # O(1) FIFO work per item, excluding waits/wakeups — pass it on to sibling consumers
 ```
 
 ### Mixing with sync/blocking code
@@ -1636,27 +1584,27 @@ result = await asyncio.to_thread(blocking_fn, arg1, arg2)
 ```python
 # Line iteration is LAZY — doesn't load the file into memory
 with open("big.log") as f:
-    for line in f:                       # line includes the trailing \n
-        process(line.rstrip())
+    for line in f:                       # O(line length) — line includes the trailing \n
+        process(line.rstrip())           # O(line length)
 
 # Read in chunks (binary or text) — for large files / media
 CHUNK = 64 * 1024
 with open("video.mp4", "rb") as f:
-    while chunk := f.read(CHUNK):        # walrus: stops when read() returns b""
+    while chunk := f.read(CHUNK):        # O(k) per k-byte chunk — walrus: stops when read() returns b""
         process(chunk)
 
 # Streaming copy — never holds whole file in RAM
 import shutil
 with open("src", "rb") as src, open("dst", "wb") as dst:
-    shutil.copyfileobj(src, dst)         # does the chunked read/write for you
+    shutil.copyfileobj(src, dst)         # O(n) for n bytes/characters — does the chunked read/write for you
 
 # Hash a huge file without loading it
 import hashlib
-h = hashlib.sha256()
+h = hashlib.sha256()  # O(1)
 with open("big.bin", "rb") as f:
-    while chunk := f.read(64 * 1024):
-        h.update(chunk)
-digest = h.hexdigest()
+    while chunk := f.read(64 * 1024):  # O(k) per k-byte chunk
+        h.update(chunk)  # O(k) for k bytes
+digest = h.hexdigest()  # O(1)
 ```
 
 #### Did the write succeed? Durability ladder
@@ -1671,15 +1619,15 @@ digest = h.hexdigest()
 # ⚠️ How you KNOW a write worked: a buffered write often does NOT raise at f.write() —
 # disk-full / I/O errors surface at flush()/close(). So let close() run and DON'T swallow it:
 with open("out.txt", "w") as f:
-    f.write(data)
+    f.write(data)  # O(n) for n bytes/characters
 # reaching here without an exception = data made it to the OS successfully
 
 # Need it truly durable (DBs, important state)? flush + fsync, then atomic-rename a temp file:
 import os
 with open("out.txt.tmp", "w") as f:
-    f.write(data)
+    f.write(data)                    # O(n) for n bytes/characters
     f.flush(); os.fsync(f.fileno())  # force to physical disk
-os.replace("out.txt.tmp", "out.txt") # atomic on POSIX (see Pickling for the same pattern)
+os.replace("out.txt.tmp", "out.txt") # O(1) filesystem calls — atomic on POSIX (see Pickling for the same pattern)
 ```
 
 ### Sockets — TCP is a stream, not messages
@@ -1690,27 +1638,27 @@ os.replace("out.txt.tmp", "out.txt") # atomic on POSIX (see Pickling for the sam
 import socket
 
 # Read EXACTLY n bytes — for length-prefixed / fixed-size binary protocols
-def recv_exact(sock, n):
-    buf = bytearray()
-    while len(buf) < n:
-        chunk = sock.recv(n - len(buf))
-        if not chunk:
+def recv_exact(sock, n):  # O(n) data copying for n bytes received
+    buf = bytearray()  # O(1)
+    while len(buf) < n:  # O(1) per check
+        chunk = sock.recv(n - len(buf))  # O(k) for k bytes
+        if not chunk:  # O(1) per check
             raise ConnectionError("socket closed early")
-        buf.extend(chunk)
-    return bytes(buf)
+        buf.extend(chunk)  # O(k) amortized for k bytes
+    return bytes(buf)  # O(n) for n bytes/characters
 
 # Drain until peer closes (for read-until-EOF protocols)
-def recv_all(sock):
-    chunks = []
-    while chunk := sock.recv(64 * 1024):
-        chunks.append(chunk)
-    return b"".join(chunks)
+def recv_all(sock):  # O(n) data copying for n bytes received
+    chunks = []  # O(1)
+    while chunk := sock.recv(64 * 1024):  # O(k) for k bytes
+        chunks.append(chunk)  # O(1) amortized
+    return b"".join(chunks)  # O(n) for n bytes/characters
 
 # Line-oriented protocols (HTTP/1, SMTP, IRC…) — makefile() wraps the socket
 # as a file-like object so you get the same lazy line iteration as files
 with sock.makefile("rb") as f:
-    for line in f:
-        if line == b"\r\n":              # blank line ends HTTP headers
+    for line in f:                       # O(line length)
+        if line == b"\r\n":              # O(1) per check — blank line ends HTTP headers
             break
         process_header(line)
 ```
@@ -1722,23 +1670,23 @@ Same chunk/line/exact patterns, but using `await` and an `asyncio.StreamReader`.
 ```python
 # Client
 reader, writer = await asyncio.open_connection("example.com", 80)
-writer.write(b"GET / HTTP/1.0\r\n\r\n")
+writer.write(b"GET / HTTP/1.0\r\n\r\n")  # O(k) for k bytes
 await writer.drain()                     # flow control: wait if send buffer is full
 
-data  = await reader.read()              # read everything until EOF
-chunk = await reader.read(64 * 1024)     # up to N bytes
-line  = await reader.readline()          # through next \n (or empty at EOF)
-exact = await reader.readexactly(8)      # exactly 8 bytes or IncompleteReadError
-async for line in reader:                # lazy line iteration, like file objects
+data  = await reader.read()              # O(n) for n bytes/characters — read everything until EOF
+chunk = await reader.read(64 * 1024)     # O(k) for k bytes — up to N bytes
+line  = await reader.readline()          # O(line length) — through next \n (or empty at EOF)
+exact = await reader.readexactly(8)      # O(k) for k bytes — exactly 8 bytes or IncompleteReadError
+async for line in reader:                # O(n) total for n bytes — lazy line iteration, like file objects
     ...
 
 writer.close()
 await writer.wait_closed()
 
 # Server
-async def handle(reader, writer):
-    line = await reader.readline()
-    writer.write(b"got it\n")
+async def handle(reader, writer):  # O(k) data work for a k-byte line
+    line = await reader.readline()  # O(line length)
+    writer.write(b"got it\n")  # O(k) for k bytes
     await writer.drain()
     writer.close()
     await writer.wait_closed()
@@ -1758,19 +1706,19 @@ The portable, human-readable, cross-language format. Use this for anything leavi
 import json
 
 # In memory: object <-> string  (same dump/dumps naming as pickle)
-s   = json.dumps(obj)                # object → JSON string  (note the 's')
-obj = json.loads(s)                  # JSON string → object  (⚠️ JSONDecodeError on malformed input)
+s   = json.dumps(obj)                # O(n) for n bytes/characters — object → JSON string  (note the 's')
+obj = json.loads(s)                  # O(n) for n bytes/characters — JSON string → object  (⚠️ JSONDecodeError on malformed input)
 
 # To/from disk — TEXT mode "w"/"r" (JSON is text, unlike pickle's binary)
 with open("data.json", "w") as f:
-    json.dump(obj, f)                # dump = write to file (no 's')
+    json.dump(obj, f)                # O(n) for n bytes/characters — dump = write to file (no 's')
 with open("data.json") as f:
-    obj = json.load(f)               # load = read from file
+    obj = json.load(f)               # O(n) for n bytes/characters — load = read from file
 
 # Output options
-json.dumps(obj, indent=2)            # pretty-printed, indented
-json.dumps(obj, sort_keys=True)      # deterministic key order
-json.dumps(obj, ensure_ascii=False)  # keep unicode literal instead of \uXXXX escapes
+json.dumps(obj, indent=2)            # O(output length) — pretty-printed, indented
+json.dumps(obj, sort_keys=True)      # O(output length + sum of k log k for each object of k keys) — deterministic key order
+json.dumps(obj, ensure_ascii=False)  # O(n) for n bytes/characters — keep unicode literal instead of \uXXXX escapes
 
 # Type mapping: dict↔object, list/tuple→array, str↔string, int/float↔number,
 #               True/False↔true/false, None↔null
@@ -1779,9 +1727,9 @@ json.dumps(obj, ensure_ascii=False)  # keep unicode literal instead of \uXXXX es
 #    → dumps() raises TypeError on these unless you pass default= (below).
 
 # Serialize the unsupported types via default= (called for anything json can't handle)
-json.dumps({"when": now}, default=str)          # stringify dates/Decimal/etc.
+json.dumps({"when": now}, default=str)          # O(output length) plus custom conversions — stringify dates/Decimal/etc.
 from dataclasses import asdict
-json.dumps(asdict(my_dataclass))                # dataclass → dict first
+json.dumps(asdict(my_dataclass))                # O(nodes copied + output length) for tree-shaped data — dataclass → dict first
 ```
 
 ---
@@ -1793,24 +1741,24 @@ Turns almost any object (dicts, dataclasses, nested graphs, cycles) into bytes a
 ```python
 import pickle
 
-user = {"name": "Alex", "scores": [1, 2, 3]}   # any ordinary object
+user = {"name": "Alex", "scores": [1, 2, 3]}   # O(n) for n entries/items — any ordinary object
 
-blob = pickle.dumps(user)            # object → bytes  (note the 's')
-user = pickle.loads(blob)            # bytes → object
+blob = pickle.dumps(user)            # O(n) for ordinary data of serialized size n — object → bytes  (note the 's')
+user = pickle.loads(blob)            # O(n) for ordinary data of serialized size n — bytes → object
 
 # To/from disk — binary mode "wb"/"rb" (pickle is bytes, not text)
 with open("data.pkl", "wb") as f:
-    pickle.dump(user, f)             # dump = write to file (no 's')
+    pickle.dump(user, f)             # O(n) for ordinary data of serialized size n — dump = write to file (no 's')
 with open("data.pkl", "rb") as f:
-    user = pickle.load(f)            # load = read from file
+    user = pickle.load(f)            # O(n) for ordinary data of serialized size n — load = read from file
 
 # ⚠️ Dumping straight onto the real path corrupts it if you crash mid-write.
 # Safe overwrite (any file, not just pickle): temp file → fsync → atomic rename
 import os
 with open("data.pkl.tmp", "wb") as f:
-    pickle.dump(user, f)
+    pickle.dump(user, f)             # O(n) for ordinary data of serialized size n
     f.flush(); os.fsync(f.fileno())  # force bytes to disk, not just OS cache
-os.replace("data.pkl.tmp", "data.pkl")   # atomic on POSIX; old file intact until here
+os.replace("data.pkl.tmp", "data.pkl")   # O(1) filesystem calls — atomic on POSIX; old file intact until here
 
 # ⚠️ NEVER unpickle untrusted data — load() can run arbitrary code (RCE). Use JSON.
 # ⚠️ Not stable: tied to your Python version + class definitions. Caches, not archives.
@@ -1824,13 +1772,13 @@ os.replace("data.pkl.tmp", "data.pkl")   # atomic on POSIX; old file intact unti
 ```python
 with open("records.pkl", "wb") as f:
     for record in produce_records():     # millions, O(1) memory
-        pickle.dump(record, f)           # each call appends one pickle
+        pickle.dump(record, f)           # O(serialized record size) for ordinary data — each call appends one pickle
 
 def load_all(path):
     with open(path, "rb") as f:
         while True:
             try:
-                yield pickle.load(f)     # reads exactly one object
+                yield pickle.load(f)     # O(serialized record size) for ordinary data — reads exactly one object
             except EOFError:             # ⚠️ how you detect end-of-file
                 break
 ```
@@ -1843,30 +1791,30 @@ def load_all(path):
 import gzip
 
 # In memory: bytes <-> compressed bytes
-packed = gzip.compress(b"lots of repetitive data...")   # bytes → smaller bytes
-raw    = gzip.decompress(packed)                         # back
+packed = gzip.compress(b"lots of repetitive data...")   # O(input size) at fixed compression level — bytes → smaller bytes
+raw    = gzip.decompress(packed)                         # O(compressed + uncompressed size) — back
 
 # To/from disk: gzip.open is a drop-in for open() — compresses/decompresses for you.
 # Binary mode "wb"/"rb" for bytes; text mode "wt"/"rt" needs an encoding.
 with gzip.open("data.txt.gz", "wt", encoding="utf-8") as f:
-    f.write("hello\n")               # stored compressed
+    f.write("hello\n")               # O(input size) at fixed compression level — stored compressed
 with gzip.open("data.txt.gz", "rt", encoding="utf-8") as f:
-    text = f.read()                  # read back decompressed
+    text = f.read()                  # O(compressed + uncompressed size) — read back decompressed
 
 with gzip.open("blob.gz", "wb", compresslevel=6) as f:   # 1=fast … 9=smallest (default 9)
-    f.write(b"...")
+    f.write(b"...")                                      # O(input size) at fixed compression level
 
 # It's a normal file object → lazy line/chunk iteration works, O(1) memory on huge files
 with gzip.open("big.log.gz", "rt") as f:
-    for line in f:                   # decompresses on the fly
+    for line in f:                   # O(n) total for n bytes — decompresses on the fly
         process(line)
 
 # Combine with pickle / json — just wrap the gzip file object
 import pickle
 with gzip.open("data.pkl.gz", "wb") as f:
-    pickle.dump(obj, f)
+    pickle.dump(obj, f)  # O(n) for ordinary data of serialized size n
 with gzip.open("data.pkl.gz", "rb") as f:
-    obj = pickle.load(f)
+    obj = pickle.load(f)  # O(n) for ordinary data of serialized size n
 ```
 
 ⚠️ For an existing file, `compress`/`decompress` load the *whole thing* into memory. Use `gzip.open` (streamed) for large files. Other stdlib codecs share the same API: `bz2` (smaller, slower), `lzma`/`xz` (smallest, slowest).
@@ -1907,36 +1855,36 @@ mod = importlib.import_module("mypackage.dynamic")
 
 ```python
 # Multiple assignment / swap
-a, b = b, a
+a, b = b, a  # O(1)
 
 # Chained comparisons actually do what you'd hope
-if 0 < x < 10: ...                   # equivalent to (0 < x) and (x < 10)
+if 0 < x < 10: ...                   # O(1) for fixed-size numbers — equivalent to (0 < x) and (x < 10)
 
 # `is` vs `==`
 # is: identity (same object).  ==: equality.
 # Use `is` for None, True, False, and that's it.
-if x is None: ...
+if x is None: ...  # O(1)
 
 # Boolean short-circuit returns the VALUE, not just True/False
-name = user_input or "default"       # "default" if user_input is falsy
-config = explicit or env_var or fallback
+name = user_input or "default"       # O(1) — "default" if user_input is falsy
+config = explicit or env_var or fallback  # O(1)
 
 # Star unpacking
-first, *middle, last = [1, 2, 3, 4, 5]
-combined = [*a, *b, *c]
-merged   = {**d1, **d2}
+first, *middle, last = [1, 2, 3, 4, 5]  # O(n)
+combined = [*a, *b, *c]  # O(total items)
+merged   = {**d1, **d2}  # O(n + m) avg
 
 # print options
-print("a", "b", sep=", ", end="!\n")
-print("err", file=sys.stderr)
+print("a", "b", sep=", ", end="!\n")  # O(output length)
+print("err", file=sys.stderr)  # O(output length)
 
 # Pretty-print
 from pprint import pp
-pp(big_nested_thing)
+pp(big_nested_thing)  # O(k log k) comparisons per sorted dict of k keys, plus formatting
 
 # Iterate index + value: enumerate (NOT range(len(lst)))
-for i, x in enumerate(lst): ...
+for i, x in enumerate(lst): ...  # O(n)
 
 # Build a dict from two parallel lists
-dict(zip(keys, values))
+dict(zip(keys, values))  # O(n) avg
 ```

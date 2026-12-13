@@ -1221,7 +1221,26 @@ def worker(name, delay):
 
 t = threading.Thread(target=worker, args=("a", 1))
 t.start()
-t.join()                             # block until finished
+t.join()                             # ⚠️ waits for completion, returns None. Thread discards worker's return value.
+
+# Getting a return value — submit the function and read its Future
+from concurrent.futures import ThreadPoolExecutor
+
+def square(x):
+    return x * x
+
+with ThreadPoolExecutor(max_workers=1) as ex:
+    future = ex.submit(square, 7)    # runs square(7) in a worker thread
+    result = future.result()         # waits, then returns 49 or re-raises the worker's exception
+
+# With a plain Thread, have the worker put its result in a queue
+from queue import Queue
+
+results = Queue()
+t = threading.Thread(target=lambda: results.put(square(7)))
+t.start()
+t.join()
+result = results.get_nowait()        # O(1) — 49, raises queue.Empty if the worker published nothing
 
 # Multiple
 threads = [threading.Thread(target=worker, args=(n, 1)) for n in "abc"]  # O(n) thread operations

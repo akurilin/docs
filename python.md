@@ -349,15 +349,25 @@ aware.astimezone(timezone.utc)       # O(1) for fixed offsets — CONVERT an awa
 # Components
 dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second, dt.weekday()  # O(1) — Mon=0
 
-# Comparing & differencing — operators just work on like-kinded datetimes
-dt1 < dt2                            # O(1) — chronological order
-delta = dt2 - dt1                    # O(1) — → timedelta
-delta.days, delta.total_seconds()    # O(1) — ⚠️ .seconds is the leftover <1day part, NOT the total
+# Datetime arithmetic — a difference is a duration
+dt1 = datetime(2026, 5, 25, 12, 0)   # O(1) — datetime at noon
+dt2 = dt1 + timedelta(days=1, seconds=2, milliseconds=500)  # O(1) — datetime, May 26 at 12:00:02.500
+dt1 < dt2                            # O(1) — bool → True
+delta = dt2 - dt1                    # O(1) — timedelta → 1 day, 0:00:02.500000
+dt2 - delta                          # O(1) — datetime → dt1
+dt2.date() - dt1.date()              # O(1) — timedelta → 1 day (dates ignore time of day)
 
-# timedelta — arithmetic on durations
-from datetime import timedelta
-dt + timedelta(days=7, hours=3)  # O(1)
-timedelta(weeks=2) > timedelta(days=10)  # O(1)
+# Total duration vs. individual components
+delta.total_seconds()                # O(1) — float → 86402.5 seconds
+delta.total_seconds() * 1_000        # O(1) — float → 86402500.0 milliseconds
+delta.days                           # O(1) — int → 1 day
+delta.seconds                        # O(1) — ⚠️ int → 2 whole seconds left after days
+delta.microseconds                   # O(1) — int → 500000 microseconds left after whole seconds
+
+# timedelta arithmetic
+delta + timedelta(milliseconds=500)  # O(1) — timedelta → 1 day, 0:00:03
+delta - timedelta(days=1)            # O(1) — timedelta → 0:00:02.500000
+timedelta(weeks=2) > timedelta(days=10)  # O(1) — bool → True
 
 # Parse / format
 datetime.fromisoformat("2026-05-25T14:30:00+00:00")   # O(input length) for this format — ISO string → datetime  (⚠️ ValueError if malformed)
@@ -367,17 +377,19 @@ dt.strftime("%Y-%m-%d %H:%M")                          # O(output length) for th
 # codes: %Y year %m month %d day %H hour(24) %M min %S sec %z offset %A weekday
 
 # Unix timestamps (seconds since epoch, UTC)
-dt.timestamp()                                  # O(1) — aware dt → float seconds
-datetime.fromtimestamp(ts, tz=timezone.utc)     # O(1) — → aware dt
+ts = aware.timestamp()               # O(1) — float seconds since 1970-01-01 00:00 UTC
+datetime.fromtimestamp(ts, tz=timezone.utc)  # O(1) — seconds in → aware UTC datetime out
 
-# ⚠️ Measuring ELAPSED time: use monotonic, NOT datetime/time.time().
-# Wall clocks can jump (NTP, DST) and go backwards. monotonic never does.
+# ⚠️ Wall clocks can jump. Use the same monotonic clock for both readings.
 import time
-t0 = time.monotonic()                # O(1)
+t0 = time.monotonic()                # O(1) — float seconds from an unspecified origin
 do_work()
-elapsed = time.monotonic() - t0      # O(1) — seconds (float)
-time.perf_counter()                  # O(1) — highest-resolution monotonic clock for benchmarks
-time.sleep(1.5)                      # block this thread for N seconds
+elapsed = time.monotonic() - t0      # O(1) — float seconds, e.g. 0.125
+elapsed_ms = elapsed * 1_000         # O(1) — float milliseconds, e.g. 125.0
+time.perf_counter()                  # O(1) — float seconds, subtract readings for benchmarks
+time.monotonic_ns()                  # O(1) — int nanoseconds, differences also in nanoseconds
+time.perf_counter_ns()               # O(1) — int nanoseconds, differences also in nanoseconds
+time.sleep(1.5)                      # takes seconds (1.5 s = 1500 ms), returns None
 ```
 
 ---
@@ -772,21 +784,21 @@ with open("a") as a, open("b") as b:
 # Custom — class-based
 class Timer:
     def __enter__(self):
-        self.t0 = time.time()  # O(1)
+        self.t0 = time.monotonic()  # O(1) — float seconds
         return self
     def __exit__(self, exc_type, exc, tb):
-        print(time.time() - self.t0)
+        print(time.monotonic() - self.t0)  # elapsed seconds (float)
 
 # Custom — generator-based (simpler)
 from contextlib import contextmanager
 
 @contextmanager
 def timer():
-    t0 = time.time()  # O(1)
+    t0 = time.monotonic()  # O(1) — float seconds
     try:
         yield
     finally:
-        print(time.time() - t0)
+        print(time.monotonic() - t0)  # elapsed seconds (float)
 
 with timer():
     do_work()

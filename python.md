@@ -1224,7 +1224,7 @@ t.start()
 t.join()                             # waits for completion and returns None
 ```
 
-⚠️ `Thread` discards the worker's return value. To get it back, [use `ThreadPoolExecutor` and call `Future.result()`](#concurrency-threadprocess-pools).
+⚠️ `Thread` discards the worker's return value. To get it back, [use `ThreadPoolExecutor` and call `Future.result()`](#submitting-work-to-a-pool).
 
 ```python
 # Multiple
@@ -1313,6 +1313,36 @@ stop.set(); t.join()                 # O(w) to signal w waiters, then waits for 
 
 ## Concurrency: thread/process pools
 
+### Future API
+
+A `concurrent.futures.Future` represents the eventual outcome of one operation. Both `ThreadPoolExecutor.submit()` and `ProcessPoolExecutor.submit()` return one. You can pass it around and read its result even after the pool shuts down.
+
+```python
+from concurrent.futures import Future
+
+# For tests, create a Future without a pool and supply the result yourself.
+fut = Future()
+fut.done()                           # O(1) — False
+fut.set_result(49)                   # marks it complete (normally the executor does this)
+fut.result()                         # 49
+```
+
+For a future from either pool, these calls work while the task is pending, running or finished.
+
+```python
+fut.done()                           # O(1) — True if finished or cancelled
+fut.running()                        # O(1) — True while running
+fut.cancel()                         # False if already running or finished
+fut.cancelled()                      # O(1) — True if successfully cancelled
+fut.result(timeout=5)                # waits up to 5 seconds, returns the value or raises the worker's error
+fut.exception()                      # waits, then returns the exception or None on success
+fut.add_done_callback(cb)            # calls cb(fut) on completion, immediately if already done
+```
+
+⚠️ Both `result()` and `exception()` raise `CancelledError` on cancellation and `TimeoutError` if their timeout expires. A timeout leaves the task running or pending.
+
+### Submitting work to a pool
+
 ```python
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, as_completed
 
@@ -1339,15 +1369,6 @@ with ThreadPoolExecutor(max_workers=8) as ex:
 # CPU-bound — same API, swap the class
 with ProcessPoolExecutor() as ex:
     results = list(ex.map(heavy_calc, inputs))  # O(n) submissions
-
-# Future API
-fut.done()                           # O(1)
-fut.cancel()                         # ⚠️ returns True only if NOT yet running.
-                                     # Once started, returns False — workers can't
-                                     # be interrupted (same constraint as threading).
-fut.result(timeout=5)                # blocks; TimeoutError if not done
-fut.exception()                      # returns the exception (doesn't raise)
-fut.add_done_callback(cb)            # O(1) amortized to register, or runs cb if done
 ```
 
 ⚠️ **Recursive submission gotcha** — exiting the `with` block calls `shutdown(wait=True)`, which waits for in-flight tasks BUT also rejects any new submissions. If worker tasks submit more work to the same executor, the main thread *must* block inside the `with` block — otherwise it falls off the end, shutdown begins, and grandchildren's `submit()` calls raise `RuntimeError: cannot schedule new futures after shutdown`.

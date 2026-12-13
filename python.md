@@ -1221,27 +1221,12 @@ def worker(name, delay):
 
 t = threading.Thread(target=worker, args=("a", 1))
 t.start()
-t.join()                             # ⚠️ waits for completion, returns None. Thread discards worker's return value.
+t.join()                             # waits for completion and returns None
+```
 
-# Getting a return value — submit the function and read its Future
-from concurrent.futures import ThreadPoolExecutor
+⚠️ `Thread` discards the worker's return value. To get it back, [use `ThreadPoolExecutor` and call `Future.result()`](#concurrency-threadprocess-pools).
 
-def square(x):
-    return x * x
-
-with ThreadPoolExecutor(max_workers=1) as ex:
-    future = ex.submit(square, 7)    # runs square(7) in a worker thread
-    result = future.result()         # waits, then returns 49 or re-raises the worker's exception
-
-# With a plain Thread, have the worker put its result in a queue
-from queue import Queue
-
-results = Queue()
-t = threading.Thread(target=lambda: results.put(square(7)))
-t.start()
-t.join()
-result = results.get_nowait()        # O(1) — 49, raises queue.Empty if the worker published nothing
-
+```python
 # Multiple
 threads = [threading.Thread(target=worker, args=(n, 1)) for n in "abc"]  # O(n) thread operations
 for t in threads: t.start()  # O(n) thread operations
@@ -1331,14 +1316,17 @@ stop.set(); t.join()                 # O(w) to signal w waiters, then waits for 
 ```python
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, as_completed
 
+def square(x):
+    return x * x
+
+with ThreadPoolExecutor(max_workers=1) as ex:
+    fut = ex.submit(square, 7)       # returns a Future for square(7)
+    result = fut.result()            # waits, then returns 49 or re-raises the worker's exception
+
+# Many tasks — results in completion order
 def fetch(url): ...
 
-# Submit individual tasks → get Futures
 with ThreadPoolExecutor(max_workers=8) as ex:
-    fut = ex.submit(fetch, "http://example.com")
-    result = fut.result()            # blocks until done; re-raises exception
-
-    # Many tasks
     futures = [ex.submit(fetch, url) for url in urls]  # O(n) submissions
     for f in as_completed(futures):  # O(n) bookkeeping for n futures — yields as each completes (any order)
         print(f.result())

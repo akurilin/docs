@@ -122,7 +122,8 @@ d.get("a", 0)         # O(1) avg — default if missing
 d.setdefault("a", 0)  # O(1) avg — set + return if missing, else return existing
 
 # Removal
-d.pop("a")            # O(1) avg — KeyError if missing
+del d["b"]            # O(1) avg — delete the entry, KeyError if missing
+d.pop("a")            # O(1) avg — remove and return the value, KeyError if missing
 d.pop("a", None)      # O(1) avg — default if missing
 d.popitem()           # O(1) amortized on average — remove + return last (key, value) pair (KeyError if empty)
 

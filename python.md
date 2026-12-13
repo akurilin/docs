@@ -33,6 +33,8 @@ lst.insert(0, 0)      # O(n) — insert at index (shifts the rest)
 lst.pop()             # O(1) amortized — remove + return last (IndexError if list is empty)
 lst.pop(0)            # O(n) — remove + return at index (IndexError if out of range)
 lst.remove(3)         # O(n) — remove FIRST occurrence by value (ValueError if missing)
+del lst[1]            # O(n) — delete by index, IndexError if out of range
+del lst[-1]           # O(1) amortized — discard the last item
 lst.clear()           # O(n) — empty in place
 ```
 
@@ -267,6 +269,8 @@ b"caf\xc3\xa9".decode()              # O(n) — bytes → str → "café"  (⚠�
 ba = bytearray(b"abc")               # O(n)
 ba[0] = 65                           # O(1) — in-place edit → bytearray(b"Abc")
 ba.append(33); ba.extend(b"!!")      # O(1) append, O(k) extend, amortized — grow like a list of bytes
+del ba[1]                            # O(n) — delete one byte by index
+del ba[1:3]                          # O(n) — delete a range of bytes
 bytes(ba)                            # O(n) — freeze back to immutable bytes
 
 # memoryview — zero-copy WINDOW into a bytes-like buffer; slice without copying
@@ -835,6 +839,7 @@ from collections import defaultdict, Counter, deque, namedtuple, ChainMap
 # defaultdict — auto-creates missing values via the factory
 counts = defaultdict(int)            # O(1)
 counts["x"] += 1                     # O(1) avg — no KeyError, starts at 0
+del counts["x"]                      # O(1) avg — missing key raises KeyError even with a factory
 
 groups = defaultdict(list)           # O(1)
 groups["a"].append(1)                # O(1) avg, amortized append — no "if 'a' not in groups" dance
@@ -849,6 +854,7 @@ c["x"] -= 1                          # O(1) avg — decrement; counts CAN go to 
 c.update(["x", "y", "x"])            # O(m) avg for m incoming entries — +1 per occurrence
 c.update({"x": 5})                   # O(m) avg for m incoming entries — ⚠️ ADDS 5 (NOT dict.update, which REPLACES)
 c.subtract({"x": 3})                 # O(m) avg for m incoming entries — subtract counts (can go negative)
+del c["x"]                           # O(1) avg — remove the key entirely, missing keys are OK
 
 c1 + c2                              # O(n + m) avg — adds counts
 c1 - c2                              # O(n + m) avg — subtract, clamped at 0
@@ -864,6 +870,7 @@ d.extend([5, 6])                     # O(k) amortized for k added
 d.extendleft([2, 1])                 # O(k) amortized for k added — ⚠️ extends in REVERSE order: result is [1, 2, ...rest]
 d.rotate(1)                          # O(1) — rightward: last element → front
 d.rotate(-1)                         # O(1) — leftward: first element → back
+del d[1]                             # O(1) near either end, O(n) in the middle — single index only
 d = deque(maxlen=100)                # O(1) — bounded — drops oldest when full
 
 # OrderedDict — od[key], key in od and del od[key] take O(1) avg. Value search takes O(n).
@@ -876,6 +883,7 @@ od.move_to_end("a")                  # O(1) avg — move to END
 od.move_to_end("a", last=False)      # O(1) avg — move to FRONT
 od.popitem()                         # O(1) avg — last (LIFO) — same as dict
 od.popitem(last=False)               # O(1) avg — first (FIFO) — plain dict can't do this
+del od["b"]                          # O(1) avg — delete by key, preserve remaining order
 
 # Equality is order-sensitive (dict's isn't)
 OrderedDict([("a",1),("b",2)]) == OrderedDict([("b",2),("a",1)])   # O(n) avg — False
@@ -890,6 +898,7 @@ oldest = next(iter(touched))         # O(1) — front = least-recently-touched
 
 # ChainMap — search multiple dicts in order (good for configs/scopes)
 cfg = ChainMap(overrides, defaults)  # O(m) for m maps, lookup O(m) avg, write O(1) avg
+del cfg["theme"]                    # O(1) avg — deletes from overrides only, KeyError if absent there
 ```
 
 ---

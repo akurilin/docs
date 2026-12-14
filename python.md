@@ -1168,29 +1168,23 @@ def first[T](xs: list[T]) -> T:
 
 ## Protocols & abstract base classes
 
-### Protocol — structural typing
-
-Use `Protocol` when callers care about the methods or attributes an object provides. Like a TypeScript interface, a protocol can match an existing class without changing its inheritance.
+### Protocol
 
 ```python
-from typing import Protocol, runtime_checkable
+from typing import Protocol
 
-@runtime_checkable                   # optional — enables isinstance() below
 class Mailer(Protocol):
-    def send(self, to: str, body: str) -> None: ...
+    def send(self, to: str, body: str) -> None: ...  # type the three dots literally
 
-class ConsoleMailer:                 # no Mailer base class needed
+class ConsoleMailer:                 # matching send() is enough, no inheritance needed
     def send(self, to: str, body: str) -> None:
         print(to, body)              # O(output length)
 
 def welcome(mailer: Mailer, email: str) -> None:
     mailer.send(email, "welcome")
 
-welcome(ConsoleMailer(), "a@b.com")  # type checker accepts the matching signature
-isinstance(ConsoleMailer(), Mailer)   # True
+welcome(ConsoleMailer(), "a@b.com")  # prints a@b.com welcome
 ```
-
-⚠️ A type checker checks the signature. At runtime, `isinstance()` checks only that the required members exist. Even `send(self)` would pass that check and then fail inside `welcome()`.
 
 ### ABC — explicit inheritance
 
@@ -1232,7 +1226,7 @@ DebugMailer().welcome("a@b.com")     # logs sender → recipient, then prints we
 
 No framework needed — it's just "pass dependencies IN via `__init__` instead of building them inside." Makes code testable: swap real deps for fakes without monkeypatching.
 
-Any object with a compatible `send(to, body)` works here. For static checking, annotate the constructor parameter as `mailer: Mailer` using the [Mailer protocol](#protocol--structural-typing).
+Any object with a compatible `send(to, body)` works here. For static checking, annotate the constructor parameter as `mailer: Mailer` using the [Mailer protocol](#protocol).
 
 ```python
 class SignupService:

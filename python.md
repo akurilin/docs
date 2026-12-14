@@ -8,7 +8,7 @@
 
 **Types & data structures** — [Lists](#lists) · [Tuples](#tuples) · [Dictionaries](#dictionaries) · [Sets](#sets) · [Strings](#strings) · [Bytes & buffers](#bytes--binary-buffers) · [Numbers](#numbers) · [Dates & time](#dates--time) · [Copying / cloning](#copying--cloning) · [Complexity traps](#complexity-traps)
 
-**Language** — [Control flow](#control-flow-quirks) · [Functions](#functions) · [Comprehensions](#comprehensions) · [Iteration helpers](#iteration-helpers) · [Generators](#generators-yield) · [Enums](#enums) · [Classes](#classes) · [Dataclasses](#dataclasses) · [Exceptions](#exception-handling) · [Context managers](#context-managers-with) · [Type hints](#type-hints) · [Dependency injection](#dependency-injection-constructor-injection) · [Imports](#imports)
+**Language** — [Control flow](#control-flow-quirks) · [Functions](#functions) · [Comprehensions](#comprehensions) · [Iteration helpers](#iteration-helpers) · [Generators](#generators-yield) · [Enums](#enums) · [Classes](#classes) · [Dataclasses](#dataclasses) · [Exceptions](#exception-handling) · [Context managers](#context-managers-with) · [Type hints](#type-hints) · [Protocols & abstract base classes](#protocols--abstract-base-classes) · [Dependency injection](#dependency-injection-constructor-injection) · [Imports](#imports)
 
 **Standard library** — [Pathlib](#pathlib-use-this-not-ospath) · [collections](#collections-module) · [heapq](#heapq-priority-queue) · [bisect](#bisect-binary-search-on-a-sorted-list) · [itertools](#itertools-highlights) · [functools](#functools-highlights) · [Regex](#regex-re)
 
@@ -1133,7 +1133,7 @@ re.search(r"abc", s, re.I | re.M)  # O(n)
 ## Type hints
 
 ```python
-from typing import Optional, Union, Any, Callable, Iterable, Iterator, Protocol, TypeVar
+from typing import Optional, Union, Any, Callable, Iterable, Iterator, TypeVar
 
 # Built-ins ARE generics (3.9+) — no need for List, Dict, Tuple
 xs: list[int]
@@ -1162,13 +1162,69 @@ def first(xs: list[T]) -> T:
 # 3.12+ generic syntax (cleaner)
 def first[T](xs: list[T]) -> T:
     return xs[0]  # O(1)
-
-# Structural typing
-class HasName(Protocol):
-    name: str
-def greet(x: HasName) -> str:
-    return f"hi {x.name}"  # O(output length)
 ```
+
+---
+
+## Protocols & abstract base classes
+
+### Protocol — structural typing
+
+Use `Protocol` when callers care about the methods or attributes an object provides. Like a TypeScript interface, a protocol can match an existing class without changing its inheritance.
+
+```python
+from typing import Protocol, runtime_checkable
+
+@runtime_checkable                   # optional — enables isinstance() below
+class Mailer(Protocol):
+    def send(self, to: str, body: str) -> None: ...
+
+class ConsoleMailer:                 # no Mailer base class needed
+    def send(self, to: str, body: str) -> None:
+        print(to, body)              # O(output length)
+
+def welcome(mailer: Mailer, email: str) -> None:
+    mailer.send(email, "welcome")
+
+welcome(ConsoleMailer(), "a@b.com")  # type checker accepts the matching signature
+isinstance(ConsoleMailer(), Mailer)   # True
+```
+
+⚠️ A type checker checks the signature. At runtime, `isinstance()` checks only that the required members exist. Even `send(self)` would pass that check and then fail inside `welcome()`.
+
+### ABC — explicit inheritance
+
+Use an abstract base class when related classes share behavior and Python should prevent instantiation until subclasses implement the required members. Think C++ pure virtual methods.
+
+```python
+from abc import ABC, abstractmethod
+
+class BaseMailer(ABC):
+    @property
+    @abstractmethod                  # innermost decorator, below @property
+    def sender(self) -> str: ...
+
+    @abstractmethod
+    def send(self, to: str, body: str) -> None:
+        print(self.sender, "→", to)  # O(output length) — shared logging
+
+    def welcome(self, to: str) -> None:
+        self.send(to, "welcome")     # concrete method inherited as-is
+
+class DebugMailer(BaseMailer):
+    @property
+    def sender(self) -> str:
+        return "debug@example.com"
+
+    def send(self, to: str, body: str) -> None:
+        super().send(to, body)       # reuse the abstract method's implementation
+        print(body)                  # O(output length)
+
+# BaseMailer()                       # TypeError — sender and send are abstract
+DebugMailer().welcome("a@b.com")     # logs sender → recipient, then prints welcome
+```
+
+⚠️ An abstract method can have a body. Subclasses still have to override it to become concrete. Python checks for the override at instantiation, leaving signature compatibility to type checkers.
 
 ---
 
@@ -1176,11 +1232,9 @@ def greet(x: HasName) -> str:
 
 No framework needed — it's just "pass dependencies IN via `__init__` instead of building them inside." Makes code testable: swap real deps for fakes without monkeypatching.
 
-```python
-# Duck typing: the service just needs SOMETHING with a .send(to, body) method.
-# (In real code you'd declare a typing.Protocol for the dependency's shape — see
-#  Type hints. For interview speed, skip the ceremony and rely on duck typing.)
+Any object with a compatible `send(to, body)` works here. For static checking, annotate the constructor parameter as `mailer: Mailer` using the [Mailer protocol](#protocol--structural-typing).
 
+```python
 class SignupService:
     def __init__(self, mailer):              # ← injected here, not constructed inside
         self.mailer = mailer                 # O(1) avg — store it; the service doesn't pick the impl

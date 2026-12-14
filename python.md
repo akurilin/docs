@@ -1682,6 +1682,17 @@ result = await asyncio.to_thread(blocking_fn, arg1, arg2)
 
 ### Files
 
+`open(path)` defaults to `open(path, "rt")` — read text. Use text mode for strings (logs, CSV, JSON) and binary mode for raw bytes (images, video, pickle).
+
+| Action | Text (`str`) | Binary (`bytes`) | What happens on open |
+|---|---|---|---|
+| Read | `"r"` or `"rt"` | `"rb"` | Missing file → `FileNotFoundError` |
+| Write | `"w"` | `"wb"` | ⚠️ Immediately empties an existing file or creates a new one |
+| Append | `"a"` | `"ab"` | Writes go to the end, creates the file if missing |
+| Create only | `"x"` | `"xb"` | Existing file → `FileExistsError` |
+
+Add `+` for both reading and writing. `"r+"` opens an existing file without truncating it. `"w+"` still empties it. For UTF-8 text, use `open(path, "r", encoding="utf-8")`. Omit `encoding` in binary mode.
+
 ```python
 # Line iteration is LAZY — doesn't load the file into memory
 with open("big.log") as f:

@@ -1688,6 +1688,12 @@ result = await asyncio.to_thread(blocking_fn, arg1, arg2)
 # "t" = text (str, e.g. encoding="utf-8"), "b" = bytes ("rb", "wb", no encoding).
 # "+" = read and write: "r+" keeps contents, "w+" truncates.
 
+with open("out.txt", "w", encoding="utf-8") as f:  # create or overwrite
+    f.write("Hello, world!\n")         # O(n) - write() adds no newline of its own
+
+with open("out.txt", "a", encoding="utf-8") as f:  # append to the same file
+    f.write("Second line\n")           # O(n) - keeps the first line
+
 # Line iteration is LAZY — doesn't load the file into memory
 with open("big.log") as f:
     for line in f:                       # O(line length) — line includes the trailing \n

@@ -8,7 +8,7 @@
 
 **Types & data structures** — [Lists](#lists) · [Tuples](#tuples) · [Dictionaries](#dictionaries) · [Sets](#sets) · [Strings](#strings) · [Bytes & buffers](#bytes--binary-buffers) · [Numbers](#numbers) · [Dates & time](#dates--time) · [Copying / cloning](#copying--cloning) · [Complexity traps](#complexity-traps)
 
-**Language** — [Control flow](#control-flow-quirks) · [Functions](#functions) · [Comprehensions](#comprehensions) · [Iteration helpers](#iteration-helpers) · [Generators](#generators-yield) · [Enums](#enums) · [Classes](#classes) · [Dataclasses](#dataclasses) · [Exceptions](#exception-handling) · [Context managers](#context-managers-with) · [Type hints](#type-hints) · [Protocols & abstract base classes](#protocols--abstract-base-classes) · [Dependency injection](#dependency-injection-constructor-injection) · [Imports](#imports)
+**Language** — [Comparisons](#comparisons) · [Control flow](#control-flow-quirks) · [Functions](#functions) · [Comprehensions](#comprehensions) · [Iteration helpers](#iteration-helpers) · [Generators](#generators-yield) · [Enums](#enums) · [Classes](#classes) · [Dataclasses](#dataclasses) · [Exceptions](#exception-handling) · [Context managers](#context-managers-with) · [Type hints](#type-hints) · [Protocols & abstract base classes](#protocols--abstract-base-classes) · [Dependency injection](#dependency-injection-constructor-injection) · [Imports](#imports)
 
 **Standard library** — [Pathlib](#pathlib-use-this-not-ospath) · [collections](#collections-module) · [heapq](#heapq-priority-queue) · [bisect](#bisect-binary-search-on-a-sorted-list) · [itertools](#itertools-highlights) · [functools](#functools-highlights) · [Regex](#regex-re)
 
@@ -391,6 +391,31 @@ time.monotonic_ns()                  # O(1) — int nanoseconds, differences als
 time.perf_counter_ns()               # O(1) — int nanoseconds, differences also in nanoseconds
 time.sleep(1.5)                      # takes seconds (1.5 s = 1500 ms), returns None
 ```
+
+---
+
+## Comparisons
+
+```python
+a = [1, 2]          # = assigns, == compares
+b = [1, 2]          # same contents, separate list
+c = a               # O(1) - another name for the same list
+
+a == b              # O(n) - True: lists compare elements in order
+a != b              # O(n) - False: unequal values?
+a is b              # O(1) - False: same object?
+a is not b          # O(1) - True: distinct objects
+a is c              # O(1) - True: changing c also changes a
+
+x = 2
+x is None           # O(1) - False: use is for None and other sentinels
+x is not None       # O(1) - True: 0, False and "" also pass this check
+not x               # O(1) - False: negates truthiness (Python uses not, not !)
+x not in a          # O(n) - False: negated membership
+0 < x <= 10         # O(1) - True: equivalent to 0 < x and x <= 10
+```
+
+Use `==` for strings and numbers. Custom classes define equality with `__eq__`. By default, two separate instances of a plain class compare unequal even if their attributes match.
 
 ---
 
@@ -1968,14 +1993,6 @@ mod = importlib.import_module("mypackage.dynamic")
 ```python
 # Multiple assignment / swap
 a, b = b, a  # O(1)
-
-# Chained comparisons actually do what you'd hope
-if 0 < x < 10: ...                   # O(1) for fixed-size numbers — equivalent to (0 < x) and (x < 10)
-
-# `is` vs `==`
-# is: identity (same object).  ==: equality.
-# Use `is` for None, True, False, and that's it.
-if x is None: ...  # O(1)
 
 # Boolean short-circuit returns the VALUE, not just True/False
 name = user_input or "default"       # O(1) — "default" if user_input is falsy

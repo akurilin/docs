@@ -8,7 +8,7 @@
 
 **Types & data structures** — [Lists](#lists) · [Tuples](#tuples) · [Dictionaries](#dictionaries) · [Sets](#sets) · [Strings](#strings) · [Bytes & buffers](#bytes--binary-buffers) · [Numbers](#numbers) · [Dates & time](#dates--time) · [Copying / cloning](#copying--cloning) · [Complexity traps](#complexity-traps)
 
-**Language** — [Comparisons](#comparisons) · [Control flow](#control-flow-quirks) · [Functions](#functions) · [Comprehensions](#comprehensions) · [Iteration helpers](#iteration-helpers) · [Generators](#generators-yield) · [Enums](#enums) · [Classes](#classes) · [Dataclasses](#dataclasses) · [Exceptions](#exception-handling) · [Context managers](#context-managers-with) · [Type hints](#type-hints) · [Protocols & abstract base classes](#protocols--abstract-base-classes) · [Dependency injection](#dependency-injection-constructor-injection) · [Imports](#imports)
+**Language** — [Comparisons](#comparisons) · [Control flow](#control-flow-quirks) · [Functions](#functions) · [Comprehensions](#comprehensions) · [Iteration helpers](#iteration-helpers) · [Generators](#generators-yield) · [Enums](#enums) · [Classes](#classes) · [Dataclasses](#dataclasses) · [Exceptions](#exception-handling) · [Context managers](#context-managers-with) · [Type hints](#type-hints) · [Sum types](#sum-types-algebraic-data-types) · [Protocols & abstract base classes](#protocols--abstract-base-classes) · [Dependency injection](#dependency-injection-constructor-injection) · [Imports](#imports)
 
 **Standard library** — [Pathlib](#pathlib-use-this-not-ospath) · [collections](#collections-module) · [heapq](#heapq-priority-queue) · [bisect](#bisect-binary-search-on-a-sorted-list) · [itertools](#itertools-highlights) · [functools](#functools-highlights) · [Regex](#regex-re)
 
@@ -1188,6 +1188,67 @@ def first(xs: list[T]) -> T:
 def first[T](xs: list[T]) -> T:
     return xs[0]  # O(1)
 ```
+
+---
+
+## Sum types (algebraic data types)
+
+Python has no native `data` / tagged-union syntax (like Haskell or Rust). Model a closed set of cases with `Literal` or `Enum` when variants are just tags, or a union of `@dataclass(frozen=True)` classes when variants carry different payloads.
+
+### Tag-only variants
+
+```python
+from enum import StrEnum
+from typing import Literal
+
+# Purely static (TypeScript string-literal union vibe) — plain str at runtime
+type OpTag = Literal["create", "update", "delete"]  # 3.12+
+
+# Static + runtime — closed set of real values (see Enums)
+class Op(StrEnum):
+    CREATE = "create"
+    UPDATE = "update"
+    DELETE = "delete"
+
+Op("create")    # O(1) avg — Op.CREATE (raises ValueError on unknown string)
+```
+
+### Variants with payloads
+
+```python
+from dataclasses import dataclass
+from typing import assert_never  # 3.11+
+
+@dataclass(frozen=True)
+class Create:
+    data: dict[str, object]
+
+@dataclass(frozen=True)
+class Update:
+    id: int
+    changes: dict[str, object]
+
+@dataclass(frozen=True)
+class Delete:
+    id: int
+
+type Operation = Create | Update | Delete  # 3.12+ (older: Operation = Create | Update | Delete)
+
+def apply(op: Operation) -> None:
+    match op:
+        case Create(data=data):
+            ...
+        case Update(id=id, changes=changes):
+            ...
+        case Delete(id=id):
+            ...
+        case _:
+            assert_never(op)  # static error if a variant is missed; AssertionError at runtime
+```
+
+With dataclasses, `match` discriminates by class (`isinstance`), so you don't need an explicit `kind` tag field unless you're serializing to/from JSON (where a `kind: Literal["create"] = "create"` field or a `TypedDict` union works like TypeScript). `match` + `assert_never` gives exhaustiveness checking for `Literal`, `Enum`, and dataclass unions alike.
+
+⚠️ Static vs. runtime: `Literal`, `|`, `type`, and `assert_never` are checked by static type checkers (`mypy`, `pyright`), not enforced by CPython at runtime. `Literal` does no runtime checking at all; `Enum`/`StrEnum` rejects unknown values when constructed via `Op(raw)`; dataclass unions give real runtime types (`isinstance`/`match`) and `assert_never` raises `AssertionError` on an unexpected variant, while full runtime validation of untrusted input requires explicit checks or a library like Pydantic.
 
 ---
 

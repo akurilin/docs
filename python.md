@@ -234,11 +234,20 @@ f"{n=}"                              # O(1) for fixed-size operands — → "n=3
 s.split(",")                         # O(n) — default: split on whitespace runs
 s.splitlines()                       # O(n) — by line, handles \r\n etc.
 
-s.strip(), s.lstrip(), s.rstrip()    # O(n) — whitespace by default; pass chars to strip those
+# Case (strings are immutable — all return a NEW string)
+s.lower(), s.upper()                 # O(n) — lower / upper case
+s.casefold()                         # O(n) — aggressive lower for case-insensitive compare ("ß" → "ss")
+s.capitalize(), s.title()            # O(n) — "hello world" → "Hello world" / "Hello World"
+
+s.strip(), s.lstrip(), s.rstrip()    # O(n) — whitespace by default; pass chars (as a SET) to strip those
+s.removeprefix("pre"), s.removesuffix(".py")  # O(n) — 3.9+, removes exact affix (unlike strip)
 s.replace("a", "b")                  # O(n) — ALL occurrences
 s.startswith("pre"), s.endswith(".py")  # O(prefix/suffix length)
 s.startswith(("a", "b"))             # O(total prefix lengths) — tuple → any of these
 "abc" in s                           # O(n) — substring check
+s.find("abc")                        # O(n) — first index or -1 (s.index("abc") raises ValueError)
+s.count("a")                         # O(n) — non-overlapping occurrences
+s.isdigit(), s.isalpha(), s.isalnum(), s.isspace()  # O(n) — char checks (False on "")
 
 r"raw\nstring"                       # O(1) to load literal — backslash-literal; no escapes
 b"bytes"                             # O(1) to load literal — bytes literal — different type! (see Bytes & buffers)

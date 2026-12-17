@@ -10,7 +10,7 @@
 
 **Language** — [Comparisons](#comparisons) · [Control flow](#control-flow-quirks) · [Functions](#functions) · [Comprehensions](#comprehensions) · [Iteration helpers](#iteration-helpers) · [Generators](#generators-yield) · [Enums](#enums) · [Classes](#classes) · [Dataclasses](#dataclasses) · [Exceptions](#exception-handling) · [Context managers](#context-managers-with) · [Type hints](#type-hints) · [Sum types](#sum-types-algebraic-data-types) · [Protocols & abstract base classes](#protocols--abstract-base-classes) · [Dependency injection](#dependency-injection-constructor-injection) · [Imports](#imports)
 
-**Standard library** — [Pathlib](#pathlib-use-this-not-ospath) · [collections](#collections-module) · [heapq](#heapq-priority-queue) · [bisect](#bisect-binary-search-on-a-sorted-list) · [itertools](#itertools-highlights) · [functools](#functools-highlights) · [Regex](#regex-re)
+**Standard library** — [Pathlib](#pathlib-use-this-not-ospath) · [collections](#collections-module) · [heapq](#heapq-priority-queue) · [bisect](#bisect-binary-search-on-a-sorted-list) · [itertools](#itertools-highlights) · [functools](#functools-highlights) · [Regex](#regex-re) · [URLs](#urls-urllibparse)
 
 **Concurrency** — [threading](#concurrency-threading) · [thread/process pools](#concurrency-threadprocess-pools) · [asyncio](#concurrency-asyncio)
 
@@ -1152,6 +1152,41 @@ re.search(r"abc", s, re.I | re.M)  # O(n)
 ```
 
 ⚠️ Nested quantifiers on overlapping patterns (e.g. `(a+)+$`) can cause **catastrophic backtracking** — exponential time on a non-matching input. Keep patterns specific; this is a real DoS vector on user input.
+
+---
+
+## URLs (urllib.parse)
+
+Prefer `urlsplit` over `urlparse` (faster and follows RFC 3986 without legacy `;params` splitting).
+
+```python
+from urllib.parse import urlsplit, urlunsplit, urljoin, parse_qs, urlencode
+
+u = urlsplit("https://user:pw@Example.COM:8080/a/b?k=1&k=2#top")  # O(n)
+u.scheme     # "https"
+u.netloc     # "user:pw@Example.COM:8080"  (raw authority: userinfo + host + port)
+u.hostname   # "example.com"               (lowercased host only, or None)
+u.port       # 8080                        (int or None; ⚠️ raises ValueError on invalid port)
+u.path       # "/a/b"
+u.query      # "k=1&k=2"
+u.fragment   # "top"
+
+# ⚠️ Missing scheme trap: without "https://" or "//", host goes into .path, NOT .hostname
+urlsplit("example.com/a").hostname    # None  (.path == "example.com/a")
+urlsplit("//example.com/a").hostname  # "example.com"
+
+# Modify & rebuild (SplitResult is a namedtuple)
+u._replace(query="", fragment="").geturl()               # O(n) — strip query & fragment
+urlunsplit(("https", "example.com", "/a", "k=1", ""))    # O(n) — "https://example.com/a?k=1"
+
+# Query strings <-> dict (values are LISTS because keys can repeat)
+parse_qs(u.query)                                        # O(n) — {"k": ["1", "2"]}
+urlencode({"a": 1, "b": "hi there"})                     # O(n) — "a=1&b=hi+there"
+urlencode({"k": ["1", "2"]}, doseq=True)                 # O(n) — "k=1&k=2"
+
+# Resolve relative URL against a base
+urljoin("https://example.com/a/b.html", "../c")          # O(n) — "https://example.com/c"
+```
 
 ---
 

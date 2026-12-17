@@ -14,7 +14,7 @@
 
 **Concurrency** — [threading](#concurrency-threading) · [thread/process pools](#concurrency-threadprocess-pools) · [asyncio](#concurrency-asyncio)
 
-**I/O & serialization** — [Streaming I/O](#streaming-io-files--sockets) · [JSON](#json) · [Pickling](#pickling-serialize-python-objects-to-disk) · [Gzip](#gzip-compression)
+**I/O & serialization** — [Files & sockets (streaming I/O)](#files--sockets-streaming-io) · [JSON](#json) · [Pickling](#pickling-serialize-python-objects-to-disk) · [Gzip](#gzip-compression)
 
 **Other** — [Misc Pythonisms](#misc-pythonisms-alex-keeps-forgetting)
 
@@ -1764,7 +1764,7 @@ result = await asyncio.to_thread(blocking_fn, arg1, arg2)
 
 ---
 
-## Streaming I/O (files & sockets)
+## Files & sockets (streaming I/O)
 
 ### Files
 

@@ -1926,8 +1926,46 @@ json.dumps(obj, ensure_ascii=False)  # O(n) for n bytes/characters — keep unic
 
 # Serialize the unsupported types via default= (called for anything json can't handle)
 json.dumps({"when": now}, default=str)          # O(output length) plus custom conversions — stringify dates/Decimal/etc.
-from dataclasses import asdict
-json.dumps(asdict(my_dataclass))                # O(nodes copied + output length) for tree-shaped data — dataclass → dict first
+```
+
+### Dataclasses to/from JSON
+
+`dataclasses.asdict()` recursively turns nested dataclasses into plain dicts/lists for `json.dump`/`json.dumps`, **but there is no stdlib reverse (`from_dict`)**. For a flat dataclass of JSON primitives, `MyClass(**raw)` works — as soon as dataclasses are nested, `Outer(**raw)` leaves inner fields as plain `dict`s. Reversing that generically requires reflection or a library (`pydantic`, `cattrs`); with the stdlib, the cleanest pattern is a manual `@classmethod` `from_dict` on each dataclass:
+
+```python
+from dataclasses import asdict, dataclass
+from typing import Any, Self  # Self is 3.11+
+
+@dataclass
+class Address:
+    city: str
+    zip_code: str
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Self:
+        return cls(city=d["city"], zip_code=d["zip_code"])  # flat dataclass: cls(**d) also works
+
+@dataclass
+class User:
+    name: str
+    home: Address
+    previous: list[Address]
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Self:
+        return cls(
+            name=d["name"],
+            home=Address.from_dict(d["home"]),
+            previous=[Address.from_dict(a) for a in d["previous"]],
+        )
+
+# Save: dataclass → dict → JSON
+with open("user.json", "w") as f:
+    json.dump(asdict(user), f)               # O(nodes copied + output length) for tree-shaped data
+
+# Restore: JSON → dict → dataclass (User(**raw) would leave home & previous as plain dicts)
+with open("user.json") as f:
+    user2 = User.from_dict(json.load(f))     # O(n) for n bytes/nodes
 ```
 
 ---

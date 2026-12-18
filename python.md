@@ -2134,6 +2134,24 @@ mod = importlib.import_module("mypackage.dynamic")
 ## Misc Pythonisms Alex keeps forgetting
 
 ```python
+# nonlocal — reassign a name in the nearest enclosing function that defines it.
+def read_sensor(read):
+    result = None
+
+    def work():
+        nonlocal result
+        result = read()  # Without nonlocal, this creates a local result inside work().
+
+    work()
+    return result
+
+assert read_sensor(lambda: 42) == 42  # Without nonlocal, read_sensor returns None.
+```
+
+Reading an outer variable or mutating an object (`items.append(x)`) needs no declaration.
+Rebinding the name (`items = [x]` or `count += 1`) requires `nonlocal` for an enclosing function or `global` for the module.
+
+```python
 # Multiple assignment / swap
 a, b = b, a  # O(1)
 

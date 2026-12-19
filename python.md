@@ -1519,6 +1519,8 @@ fut.result()                         # 49
 For a future from either pool, these calls work while the task is pending, running or finished.
 
 ```python
+# For a nonblocking status check, start with done(). If False, use running() to distinguish running from queued.
+# If True, check cancelled() first. Otherwise, exception() is None on success and returns the error on failure.
 fut.done()                           # O(1) — True if finished or cancelled
 fut.running()                        # O(1) — True while running
 fut.cancel()                         # False if already running or finished

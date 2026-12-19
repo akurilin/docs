@@ -1460,6 +1460,8 @@ barrier.wait()                       # returns once the 3rd thread arrives
 # work to each other. (asyncio.Queue is the async-task analog — see asyncio section.)
 import queue
 q = queue.Queue(maxsize=100)         # O(1) — 0 = unbounded; maxsize gives backpressure
+# put() increments both counts. get() reduces queued items, task_done() reduces unfinished tasks.
+# An empty queue can still have work in progress, so join() may still block.
 q.put(item)                          # O(1) queue work per item, plus waiting — blocks if full (timeout= optional)
 item = q.get()                       # O(1) queue work per item, plus waiting — blocks until an item is available
 q.task_done()                        # O(1) count update, O(w) if waking w joiners — mark the just-gotten item as processed

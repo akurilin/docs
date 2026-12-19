@@ -1410,6 +1410,11 @@ threads = [threading.Thread(target=worker, args=(n, 1)) for n in "abc"]  # O(n) 
 for t in threads: t.start()  # O(n) thread operations
 for t in threads: t.join()  # O(n) thread operations
 
+request = threading.local()          # Shared instance, separate attributes per thread
+request.tag = "request-123"          # Sets this thread's tag only
+getattr(request, "tag", None)        # None if unset in this thread
+del request.tag                      # Clear before a pool worker handles another request
+
 # Synchronization primitives — all support `with` (acquire/release) where it makes sense
 
 # Lock — mutual exclusion; one holder at a time. The default choice.
@@ -1486,30 +1491,6 @@ stop.set(); t.join()                 # O(w) to signal w waiters, then waits for 
 # Good for I/O (file, network, sleep), bad for math/parsing/etc.
 # For CPU-bound work, use multiprocessing or ProcessPoolExecutor.
 ```
-
-### Thread-local storage
-
-Share one `threading.local()` instance. Each thread sees its own attributes, so a logger can read the current request ID without passing it through every function call.
-
-```python
-import threading
-
-request = threading.local()
-request.tag = "main"
-
-def worker():
-    # A new thread starts with no tag. Direct access would raise AttributeError.
-    assert getattr(request, "tag", None) is None
-    request.tag = "request-123"
-    assert request.tag == "request-123"
-
-t = threading.Thread(target=worker)
-t.start()
-t.join()
-assert request.tag == "main"  # The worker changed only its own tag.
-```
-
-⚠️ Thread pools reuse workers. Clear request-specific data in a `finally` block (e.g. `del request.tag` after setting it) so the next request on that thread can't pick up a stale tag.
 
 ---
 

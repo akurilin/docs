@@ -1441,13 +1441,25 @@ ready.set(); ready.clear(); ready.is_set()  # O(w) to signal w waiters
 # the predicate on each wake; whoever mutates the state calls notify() to prompt a re-check.
 # ⚠️ A Condition IS a lock — every thread touching that state must use THIS same lock (via
 #    `with cond:`), never a separate Lock alongside it, or there's no mutual exclusion.
+# ⚠️ Neither wait_for() nor wait() raises TimeoutError — both release the lock while waiting,
+#    reacquire it before returning (even on timeout), and report the outcome via return value:
+#    - wait_for(pred, timeout=): returns pred()'s last value (truthy = succeeded, falsy = timed out)
+#    - wait(timeout=): returns True if notified, False if timed out (doesn't check a predicate)
 cond = threading.Condition()              # O(1) — creates its own internal lock
 cond = threading.Condition(existing_lock) # O(1) — OR wrap a lock you already have: adds wait/notify
                                           # to it without introducing a second lock
 with cond:                                # acquires the lock (same one `with existing_lock` takes)
-    cond.wait_for(lambda: queue_has_items)   # releases lock while waiting, reacquires on wake
+    if cond.wait_for(lambda: bool(queue), timeout=5):
+        item = queue.popleft()            # predicate held before timeout; lock is held
+    else:
+        item = None                       # timed out — predicate still falsy; lock is still held
+with cond:                                # low-level wait() — guard with a while loop (prefer wait_for() for deadlines)
+    while not queue:
+        if not cond.wait(timeout=5):      # True = notified (re-check), False = timed out (per-wait timeout)
+            break
+    item = queue.popleft() if queue else None
 with cond:                                # mutator side MUST also hold the lock
-    queue.append(x); cond.notify()           # notify()/notify_all() — wake waiter(s) to re-check
+    queue.append(x); cond.notify()        # notify()/notify_all() — wake waiter(s) to re-check
 
 # Barrier — N threads block until all N have arrived, then all proceed together
 barrier = threading.Barrier(3)       # O(1)

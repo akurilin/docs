@@ -1487,6 +1487,30 @@ stop.set(); t.join()                 # O(w) to signal w waiters, then waits for 
 # For CPU-bound work, use multiprocessing or ProcessPoolExecutor.
 ```
 
+### Thread-local storage
+
+Share one `threading.local()` instance. Each thread sees its own attributes, so a logger can read the current request ID without passing it through every function call.
+
+```python
+import threading
+
+request = threading.local()
+request.tag = "main"
+
+def worker():
+    # A new thread starts with no tag. Direct access would raise AttributeError.
+    assert getattr(request, "tag", None) is None
+    request.tag = "request-123"
+    assert request.tag == "request-123"
+
+t = threading.Thread(target=worker)
+t.start()
+t.join()
+assert request.tag == "main"  # The worker changed only its own tag.
+```
+
+⚠️ Thread pools reuse workers. Clear request-specific data in a `finally` block (e.g. `del request.tag` after setting it) so the next request on that thread can't pick up a stale tag.
+
 ---
 
 ## Concurrency: thread/process pools

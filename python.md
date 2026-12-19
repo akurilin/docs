@@ -1466,6 +1466,8 @@ q.put(item)                          # O(1) queue work per item, plus waiting �
 item = q.get()                       # O(1) queue work per item, plus waiting — blocks until an item is available
 q.task_done()                        # O(1) count update, O(w) if waking w joiners — mark the just-gotten item as processed
 q.join()                             # block until every put item has been task_done'd
+# Python 3.13+: q.shutdown() wakes blocked producers and rejects new puts with queue.ShutDown.
+# If the only writer fails, use q.shutdown(immediate=True) to discard queued work too.
 # variants: queue.LifoQueue (stack), queue.PriorityQueue (min-heap of (priority, item))
 
 # Stopping consumers: send a SENTINEL ("poison pill") — a unique marker meaning "no more work".

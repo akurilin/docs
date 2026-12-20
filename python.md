@@ -1552,98 +1552,53 @@ for fut in as_completed(futures):
 
 ### ThreadPoolExecutor
 
-Use a thread pool for blocking I/O. It reuses idle threads across calls. `max_workers` caps how many calls can run at once. Extra submissions queue up.
-
 ```python
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, as_completed, wait
 from pathlib import Path
 
 def size(path):
-    return path.stat().st_size       # one filesystem call, returns bytes
+    return path.stat().st_size
 
 paths = list(Path(".").glob("*.md"))
-with ThreadPoolExecutor(max_workers=8, thread_name_prefix="files") as ex:  # names like files_0 in logs
-    fut = ex.submit(size, Path("python.md"))  # schedules size(path), returns a Future
-    print(fut.result())                       # waits for the value or raises the worker's error
 
-    # Reuse the same pool for a batch. map() yields in input order.
-    for path, nbytes in zip(paths, ex.map(size, paths)):  # O(n) submissions
-        print(path, nbytes)
-```
+# Blocking I/O — reuse up to 8 threads, queue the rest
+with ThreadPoolExecutor(max_workers=8, thread_name_prefix="files") as ex:
+    fut = ex.submit(size, Path("python.md"))  # returns a Future immediately
+    nbytes = fut.result()                     # waits for the value or re-raises the error
 
-A slow first file holds up later results. `map()` raises a worker's exception when you reach that input. By default it consumes the whole iterable up front. On Python 3.14+, pass `buffersize=32` to `map()` to pause submission when 32 results are outstanding.
+    # Input order — a slow first file holds up later results
+    sizes = list(ex.map(size, paths))         # O(n) submissions up front
+    # ex.map(size, paths, buffersize=32)      # 3.14+ — limit how far submission runs ahead
 
-For **completion order**, use [`as_completed()`](#future-api). Submit the whole batch before waiting. Calling `ex.submit(...).result()` in a loop would serialize the work.
-
-```python
-with ThreadPoolExecutor(max_workers=8) as ex:
-    by_future = {ex.submit(size, p): p for p in paths}  # O(n) — remember which file each result belongs to
+    # Completion order — submit the whole batch before waiting
+    by_future = {ex.submit(size, p): p for p in paths}  # O(n) — keep the input for each result
     for fut in as_completed(by_future):
-        path = by_future[fut]
-        try:
-            print(path, fut.result())
-        except OSError as err:
-            print(path, err)         # report this failure and keep collecting results
-```
+        print(by_future[fut], fut.result())   # catch OSError here to continue after a failure
+# Exiting 'with' calls shutdown() and waits, even after a timeout.
+# Shutdown doesn't re-raise worker errors. Read results to see them.
 
-#### Shutting down the pool
-
-Leaving `with` calls `ex.shutdown()`, even on an exception. Shutdown immediately closes the pool to new work. Further `submit()` or `map()` calls raise `RuntimeError`. Use [`wait(futures)`](#future-api) to finish a batch and keep the pool open.
-
-| Call | Queued work | When the call returns |
-|---|---|---|
-| `ex.shutdown()` | Runs | After all work finishes |
-| `ex.shutdown(wait=False)` | Runs | Immediately |
-| `ex.shutdown(cancel_futures=True)` | Cancelled | After running calls finish |
-| `ex.shutdown(wait=False, cancel_futures=True)` | Cancelled | Immediately |
-
-`cancel_futures` requires Python 3.9+. Running calls always get to finish. Python waits for outstanding work before exiting, even with `wait=False`.
-
-```python
-# Manage shutdown explicitly to skip queued files if a result raises.
+# Manual shutdown — pick ONE variant in finally
 ex = ThreadPoolExecutor(max_workers=8)
 try:
-    futures = [ex.submit(size, p) for p in paths]  # O(n) submissions
-    total_bytes = sum(f.result() for f in as_completed(futures))
+    futures = [ex.submit(size, p) for p in paths]
+    # wait(futures)                           # wait for a batch without closing the pool
+    total = sum(f.result() for f in as_completed(futures))
 finally:
-    ex.shutdown(cancel_futures=True)
-```
+    ex.shutdown()                             # run queued work and wait
+    # ex.shutdown(wait=False)                 # run queued work and return immediately
+    # ex.shutdown(cancel_futures=True)        # 3.9+ — cancel queued work, wait for running calls
+    # ex.shutdown(wait=False, cancel_futures=True)  # cancel queued work and return immediately
 
-⚠️ Shutdown doesn't re-raise worker exceptions. Call `fut.result()` or consume the `map()` iterator to see them.
+# ⚠️ Running calls continue even with wait=False. Python waits for them at exit.
+# ⚠️ Once shutdown starts, submit() and map() raise RuntimeError, even from workers.
+# For nested work, submit children from the caller before leaving with.
+# Waiting on children inside the same pool can deadlock if all workers are busy.
 
-⚠️ If `fut.result(timeout=5)` times out inside `with`, leaving the block still waits for the worker. Set timeouts on the I/O itself or use a [`threading.Event`](#concurrency-threading) for cooperative stopping.
-
-#### When tasks discover more work
-
-A worker that submits children after `with` starts exiting gets `RuntimeError`. A worker that waits on a child in the same pool can deadlock if every thread is doing the same thing. With one worker, even a single parent waiting on its child is enough.
-
-For a tree, let `children(node)` return its child nodes (an empty list for a leaf). The caller submits them and keeps the pool open until the tree is exhausted.
-
-```python
-from concurrent.futures import FIRST_COMPLETED, wait
-
-with ThreadPoolExecutor() as ex:
-    pending = {ex.submit(children, root)}
-    while pending:
-        done, pending = wait(pending, return_when=FIRST_COMPLETED)
-        for fut in done:
-            for child in fut.result():
-                pending.add(ex.submit(children, child))
-```
-
-### ProcessPoolExecutor
-
-For CPU-bound Python code, use separate processes. The same `submit()` and `map()` patterns work. Functions, arguments and results must be picklable.
-
-```python
-from concurrent.futures import ProcessPoolExecutor
-
-def sum_squares(n):                  # define at module scope so workers can import it
-    return sum(i * i for i in range(n))
-
-if __name__ == "__main__":
-    with ProcessPoolExecutor() as ex:
-        results = list(ex.map(sum_squares, [100_000, 200_000]))
+# CPU-bound — same API, picklable functions, arguments and results
+# from concurrent.futures import ProcessPoolExecutor
+# if __name__ == "__main__":
+#     with ProcessPoolExecutor() as ex:
+#         results = list(ex.map(heavy_calc, inputs))
 ```
 
 ---

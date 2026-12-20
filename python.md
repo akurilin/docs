@@ -1542,6 +1542,8 @@ from concurrent.futures import wait, as_completed, ALL_COMPLETED, FIRST_COMPLETE
 done, pending = wait(futures, timeout=5, return_when=ALL_COMPLETED)
 
 # Alternatively, stream futures as they finish. Already-finished futures come first in any order.
+# ⚠️ as_completed() tracks a fixed batch. Futures appended inside the loop are ignored.
+# For a changing set, call wait(..., return_when=FIRST_COMPLETED) again after each refill.
 for fut in as_completed(futures):
     print(fut.result())
 ```

@@ -1529,9 +1529,15 @@ fut.result(timeout=5)                # waits up to 5 seconds, returns the value 
 fut.exception()                      # waits, then returns the exception or None on success
 fut.add_done_callback(cb)            # calls cb(fut) on completion, immediately if already done
 
-from concurrent.futures import wait, ALL_COMPLETED, FIRST_COMPLETED, FIRST_EXCEPTION
-done, pending = wait(futures, timeout=5, return_when=ALL_COMPLETED)  # default, one shared timeout
+from concurrent.futures import wait, as_completed, ALL_COMPLETED, FIRST_COMPLETED, FIRST_EXCEPTION
+
+# wait() returns two sets. ALL_COMPLETED (default) shares one timeout across the batch.
 # FIRST_COMPLETED returns on any finish. FIRST_EXCEPTION waits for a failure or all jobs to finish.
+done, pending = wait(futures, timeout=5, return_when=ALL_COMPLETED)
+
+# Alternatively, stream futures as they finish. Already-finished futures come first in any order.
+for fut in as_completed(futures):
+    print(fut.result())
 ```
 
 ⚠️ Both `result()` and `exception()` raise `CancelledError` on cancellation and `TimeoutError` if their timeout expires. A timeout leaves the task running or pending.

@@ -563,6 +563,12 @@ matrix_T = list(zip(*matrix))  # O(rows × columns) for a rectangular matrix
 A function containing `yield` becomes a generator: calling it returns a lazy iterator instead of running the body.
 
 ```python
+# iter() gets an iterator from any iterable. Reuse it to pull one item at a time.
+it = iter([10, 20])
+next(it)                    # 10
+next(it)                    # 20
+next(it, None)              # None (exhausted)
+
 def count_up_to(n):
     i = 0
     while i < n:

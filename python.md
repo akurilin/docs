@@ -1533,6 +1533,10 @@ fut.cancel()                         # False if already running or finished
 fut.cancelled()                      # O(1) — True if successfully cancelled
 fut.result(timeout=5)                # waits up to 5 seconds, returns the value or raises the worker's error
 fut.exception()                      # waits, then returns the exception or None on success
+
+from functools import partial
+
+cb = partial(print, "Job 7")         # bind the label now, so cb(fut) calls print("Job 7", fut)
 fut.add_done_callback(cb)            # calls cb(fut) on completion, immediately if already done
 
 from concurrent.futures import wait, as_completed, ALL_COMPLETED, FIRST_COMPLETED, FIRST_EXCEPTION

@@ -1532,7 +1532,7 @@ Both pools use the same future states and methods.
 # For a nonblocking status check, start with done(). If False, use running() to distinguish running from queued.
 # If True, check cancelled() first. Otherwise, exception() is None on success and returns the error on failure.
 fut.done()                           # O(1) — True if finished or cancelled
-fut.running()                        # O(1) — True while running
+fut.running()                        # O(1) — False while PENDING, True only while RUNNING
 fut.cancel()                         # False if already running or finished
 fut.cancelled()                      # O(1) — True if successfully cancelled
 fut.result(timeout=5)                # waits up to 5 seconds, returns the value or raises the worker's error

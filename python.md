@@ -1465,6 +1465,7 @@ barrier.wait()                       # returns once the 3rd thread arrives
 # which is just a fast container with no blocking/backpressure). This is how threads hand
 # work to each other. (asyncio.Queue is the async-task analog — see asyncio section.)
 import queue
+# FIFO by default — put() adds on the right, get() removes from the left. Use unbounded queue.Queue() for BFS.
 q = queue.Queue(maxsize=100)         # O(1) — 0 = unbounded; maxsize gives backpressure
 # put() increments both counts. get() reduces queued items, task_done() reduces unfinished tasks.
 # An empty queue can still have work in progress, so join() may still block.

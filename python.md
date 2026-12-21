@@ -1522,9 +1522,13 @@ fut.set_result(49)                   # marks it complete (normally the executor 
 fut.result()                         # 49
 ```
 
-For a future from either pool, these calls work while the task is pending, running or finished.
+Both pools use the same future states and methods.
 
 ```python
+# PENDING (start) -----> RUNNING -----> FINISHED (returned or raised)
+#     |
+#     +-- cancel() succeeds ----------> CANCELLED
+
 # For a nonblocking status check, start with done(). If False, use running() to distinguish running from queued.
 # If True, check cancelled() first. Otherwise, exception() is None on success and returns the error on failure.
 fut.done()                           # O(1) — True if finished or cancelled

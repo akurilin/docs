@@ -888,13 +888,20 @@ Path.home(), Path.cwd()
 ```python
 from collections import defaultdict, Counter, deque, namedtuple, ChainMap
 
-# defaultdict — auto-creates missing values via the factory
-counts = defaultdict(int)            # O(1)
-counts["x"] += 1                     # O(1) avg — no KeyError, starts at 0
+# defaultdict — for a missing key, d[key] calls the factory with no arguments,
+# stores the result under that key and returns it. d.get(key) skips the factory.
+counts = defaultdict(int)            # O(1) — int() returns 0
+counts["x"] += 1                     # O(1) avg — starts at 0, then increments to 1
 del counts["x"]                      # O(1) avg — missing key raises KeyError even with a factory
 
-groups = defaultdict(list)           # O(1)
-groups["a"].append(1)                # O(1) avg, amortized append — no "if 'a' not in groups" dance
+groups = defaultdict(list)           # O(1) — list() returns a fresh [] for each missing key
+groups["a"].append(1)                # O(1) avg, amortized append — groups["a"] is now [1]
+
+# Choose a custom factory or change it later. Existing values stay put.
+scores = defaultdict(lambda: 10)     # O(1)
+scores["a"]                          # O(1) avg — 10
+scores.default_factory = lambda: 20  # O(1)
+scores["a"], scores["b"]             # O(1) avg — (10, 20)
 
 # Counter — multiset
 c = Counter("abracadabra")           # O(n) to build — {'a': 5, 'b': 2, 'r': 2, 'c': 1, 'd': 1}

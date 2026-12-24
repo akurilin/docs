@@ -1621,6 +1621,20 @@ finally:
 
 ## Concurrency: asyncio
 
+| I want to… | Reach for |
+|---|---|
+| [Run one coroutine and get its result](#call-a-coroutine-then-await-it) | `result = await fetch(url)` |
+| [Schedule work now and await it later](#schedule-a-task-then-wait-for-its-result) | `task = asyncio.create_task(fetch(url))` |
+| [Give other ready tasks a turn](#when-does-the-event-loop-get-a-turn) | `await asyncio.sleep(0)` |
+| [Keep blocking I/O off the event loop](#when-does-the-event-loop-get-a-turn) | `await asyncio.to_thread(fn, arg)` |
+| [Collect results in input order](#running-things-concurrently--gather-vs-as_completed) | `await asyncio.gather(*tasks)` |
+| [Process results in completion order](#running-things-concurrently--gather-vs-as_completed) | `asyncio.as_completed(tasks)` |
+| [Wait for the first completion](#wait--handle-the-first-result-or-a-partial-batch) | `await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)` |
+| [Cancel siblings if one task fails](#taskgroup--finish-together-or-cancel-siblings-311) | `async with asyncio.TaskGroup() as group:` |
+| [Share a time limit across several awaits](#timeouts) | `async with asyncio.timeout(seconds):` |
+| [Limit simultaneous operations](#locks-events-and-concurrency-limits) | `asyncio.Semaphore(limit)` |
+| [Bound the backlog of waiting items](#queues--backpressure-and-shutdown) | `asyncio.Queue(maxsize=limit)` |
+
 ### Call a coroutine, then await it
 
 ```python

@@ -1740,10 +1740,13 @@ coros = [fetch(url) for url in urls]
 results = await asyncio.gather(*coros)
 # ⚠️ Unpack a list with *. gather(coros) passes one list and raises TypeError.
 # ⚠️ [await fetch(url) for url in urls] runs one request at a time.
-# By default the first error propagates immediately. Siblings can keep running.
-# Cancelling gather itself cancels unfinished children.
+# return_exceptions=False (default) — await raises the first child error immediately.
+# A cancelled child raises CancelledError here. Siblings can keep running.
 
-# Alternative — return_exceptions=True keeps successes and errors in their original positions.
+# return_exceptions=True — gather waits for all children and returns their exceptions
+# as list items in input order. Child errors no longer propagate to the caller.
+# e.g. ['data from a', ValueError('bad URL'), CancelledError('')]
+# ⚠️ With either setting, cancelling gather itself still cancels unfinished children.
 urls = list(urls)                    # preserve a one-shot iterator for zip()
 results = await asyncio.gather(*(fetch(u) for u in urls), return_exceptions=True)
 for url, result in zip(urls, results):
@@ -1793,7 +1796,8 @@ try:
 finally:
     for task in tasks:
         task.cancel()                # harmless for finished tasks
-    await asyncio.gather(*tasks, return_exceptions=True)  # drain tasks and retrieve errors
+    # Wait for cleanup, then discard the list, including any CancelledError objects.
+    await asyncio.gather(*tasks, return_exceptions=True)
 ```
 
 ### Async iteration & generators

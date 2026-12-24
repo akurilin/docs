@@ -1869,6 +1869,8 @@ async with manager as conn:          # Python binds the result of await manager.
 # 2. Create a manager like the one above with @asynccontextmanager.
 from contextlib import asynccontextmanager
 
+# connect is an async function that takes a DSN and returns an open database connection.
+# dsn (data source name) is a string identifying the database, e.g. "postgresql://localhost/app".
 @asynccontextmanager
 async def connection(connect, dsn):
     conn = await connect(dsn)        # entry runs the code up to yield

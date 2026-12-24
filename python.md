@@ -1758,11 +1758,19 @@ async def collect(urls):
             print(url, result)
 
 # as_completed — process results in COMPLETION order, O(n) bookkeeping.
+# ⚠️ If you exit either loop early, remaining tasks keep running. See race() below for cleanup.
 async def print_as_ready(urls):
     tasks = [asyncio.create_task(fetch(u)) for u in urls]
-    for next_result in asyncio.as_completed(tasks):
-        print(await next_result)     # plain for yields a wrapper coroutine for the next result
-    # ⚠️ If you exit early, remaining tasks keep running. See race() below for cleanup.
+    # Plain for can't await. It can hand you a coroutine before ANY task has finished.
+    for next_completion in asyncio.as_completed(tasks):
+        result = await next_completion  # wait here only if no completion is queued
+        print(result)
+
+# Python 3.13+ — async for does the waiting before entering the loop body.
+async def print_as_ready_async(urls):
+    tasks = [asyncio.create_task(fetch(u)) for u in urls]
+    async for task in asyncio.as_completed(tasks):
+        print(task.result())         # original task, already done. Returns its value or raises its error.
 
 # wait takes one collection and returns two SETS of the original Tasks or Futures.
 # Call task.result() on a finished task to get its value or re-raise its error.

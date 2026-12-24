@@ -938,8 +938,10 @@ d = deque(maxlen=100)                # O(1) — bounded — drops oldest when fu
 from collections import OrderedDict
 
 od = OrderedDict([("a", 1), ("b", 2), ("c", 3)])  # O(n) to build
-od.move_to_end("a")                  # O(1) avg — move to END
-od.move_to_end("a", last=False)      # O(1) avg — move to FRONT
+od.move_to_end("a")                  # O(1) avg — keys now b, c, a
+next(iter(od))                       # O(1) — "b", first key without removing it
+next(reversed(od))                   # O(1) — "a", last key without removing it
+od.move_to_end("a", last=False)      # O(1) avg — keys now a, b, c
 od.popitem()                         # O(1) avg — last (LIFO) — same as dict
 od.popitem(last=False)               # O(1) avg — first (FIFO) — plain dict can't do this
 del od["b"]                          # O(1) avg — delete by key, preserve remaining order
@@ -947,13 +949,6 @@ del od["b"]                          # O(1) avg — delete by key, preserve rema
 # Equality is order-sensitive (dict's isn't)
 OrderedDict([("a",1),("b",2)]) == OrderedDict([("b",2),("a",1)])   # O(n) avg — False
 {"a":1, "b":2} == {"b":2, "a":1}                                    # O(n) avg — True
-
-# move_to_end use case: track recency — touch a key to push it to the end,
-# so the oldest entry is always at the front (popitem(last=False) evicts it)
-touched = OrderedDict()              # O(1)
-touched["a"] = 1                     # O(1) avg to insert or update by key
-touched.move_to_end("a")             # O(1) avg — "a" is now the most-recently-touched
-oldest = next(iter(touched))         # O(1) — front = least-recently-touched
 
 # ChainMap — search multiple dicts in order (good for configs/scopes)
 cfg = ChainMap(overrides, defaults)  # O(m) for m maps, lookup O(m) avg, write O(1) avg
@@ -1472,7 +1467,7 @@ barrier.wait()                       # returns once the 3rd thread arrives
 # which is just a fast container with no blocking/backpressure). This is how threads hand
 # work to each other. (asyncio.Queue is the async-task analog — see asyncio section.)
 import queue
-# FIFO by default — put() adds on the right, get() removes from the left. Use unbounded queue.Queue() for BFS.
+# FIFO — get() returns items in the order they were put into the queue.
 q = queue.Queue(maxsize=100)         # O(1) — 0 = unbounded; maxsize gives backpressure
 # put() increments both counts. get() reduces queued items, task_done() reduces unfinished tasks.
 # An empty queue can still have work in progress, so join() may still block.
@@ -1683,12 +1678,14 @@ async def overlap():
 ```python
 # An await can finish without suspending, e.g. awaiting a task that's already done.
 # sleep(0) always suspends this task so other ready work can run, with no timed delay.
-async def visit_all(values, visit):
-    for value in values:
-        visit(value)                 # synchronous — occupies the loop until it returns
-        await asyncio.sleep(0)       # gives other tasks a turn BETWEEN calls
+async def show_order():
+    loop = asyncio.get_running_loop()
+    loop.call_soon(print, "second")  # schedule a callback for the next loop turn
+    print("first")
+    await asyncio.sleep(0)           # the ready callback runs while this task is suspended
+    print("third")
 
-# ⚠️ A slow visit still freezes the UI DURING the call. async def alone doesn't change that.
+# ⚠️ A slow synchronous call still blocks the loop until it returns, even inside async def.
 # For blocking I/O (file reads, requests.get, time.sleep), keep the loop free during the call.
 async def read_config(path):
     from pathlib import Path
@@ -1768,14 +1765,12 @@ async def print_as_ready(urls):
 from collections.abc import AsyncIterable, AsyncIterator
 
 # async def WITH yield creates an async generator. Calling it gives an iterator.
-async def index_rows(rows: AsyncIterable[str]) -> AsyncIterator[tuple[int, str]]:
-    number = 1
-    async for row in rows:           # waits for the next item as needed
-        yield number, row            # return ONE item. Resume here on the next request.
-        number += 1
+async def uppercase(strings: AsyncIterable[str]) -> AsyncIterator[str]:
+    async for text in strings:       # wait for the next item as needed
+        yield text.upper()           # return ONE item. Resume here on the next request.
 
 # yield hands a value to the consumer. sleep(0) hands control to the event loop.
-# ⚠️ Use async for, not for or await index_rows(rows). Plain enumerate needs a sync iterable.
+# ⚠️ Consume uppercase(strings) with async for. Plain for, await and enumerate won't work on it.
 # __aiter__ returns the iterator. __anext__ returns an awaitable. StopAsyncIteration ends it.
 # An empty string or b"" can be a perfectly valid item.
 
@@ -1920,12 +1915,11 @@ async def race(urls):
 
 ```python
 # Use these within one event loop. They aren't thread-safe.
-# Lock — protect a shared update that spans an await.
-async def refresh(lock, cache, key):
-    async with lock:                        # pass the same asyncio.Lock() to all callers
-        if key not in cache:
-            cache[key] = await fetch(key)   # ⚠️ one global lock also serializes unrelated keys
-        return cache[key]
+# Lock — keep two writes together. All writers must share the same asyncio.Lock().
+async def write_pair(lock, write, first, second):
+    async with lock:
+        await write(first)           # other tasks can run, but the lock stays held
+        await write(second)          # ⚠️ slow I/O here delays every waiter on this lock
 
 # Event — start a client as soon as the server is listening, while it keeps serving.
 async def startup(server, request):
@@ -2329,17 +2323,18 @@ mod = importlib.import_module("mypackage.dynamic")
 
 ```python
 # nonlocal — reassign a name in the nearest enclosing function that defines it.
-def read_sensor(read):
-    result = None
+def make_counter():
+    count = 0
 
-    def work():
-        nonlocal result
-        result = read()  # Without nonlocal, this creates a local result inside work().
+    def increment():
+        nonlocal count
+        count += 1                   # without nonlocal, this raises UnboundLocalError
+        return count
 
-    work()
-    return result
+    return increment
 
-assert read_sensor(lambda: 42) == 42  # Without nonlocal, read_sensor returns None.
+counter = make_counter()
+assert (counter(), counter()) == (1, 2)
 ```
 
 Reading an outer variable or mutating an object (`items.append(x)`) needs no declaration.

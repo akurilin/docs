@@ -1663,6 +1663,10 @@ async def overlap():
     b = await fast                   # returns immediately if fast already finished
     return a, b
 
+# asyncio.create_task(coro) requires a coroutine. Prefer it when you have one.
+# asyncio.ensure_future(aw) accepts any awaitable, e.g. a callback's Awaitable[int] result.
+# It returns an existing asyncio Task or Future unchanged and schedules other awaitables as Tasks.
+
 # Default scheduling, one event loop thread. Only one task runs Python at a time.
 # caller   schedule both ── await slow ─────────────────────► await fast ── return
 # slow                      start ── waiting for I/O ── done

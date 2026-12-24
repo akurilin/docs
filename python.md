@@ -1624,9 +1624,9 @@ finally:
 | [Schedule work now and await it later](#schedule-a-task-then-wait-for-its-result) | `task = asyncio.create_task(fetch(url))` |
 | [Give other ready tasks a turn](#when-does-the-event-loop-get-a-turn) | `await asyncio.sleep(0)` |
 | [Keep blocking I/O off the event loop](#when-does-the-event-loop-get-a-turn) | `await asyncio.to_thread(fn, arg)` |
-| [Collect results in input order](#running-things-concurrently--gather-as_completed-and-wait) | `await asyncio.gather(*tasks)` |
-| [Process results in completion order](#running-things-concurrently--gather-as_completed-and-wait) | `asyncio.as_completed(tasks)` |
-| [Wait for the first completion](#running-things-concurrently--gather-as_completed-and-wait) | `await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)` |
+| [Collect results in input order](#asynciogather) | `await asyncio.gather(*tasks)` |
+| [Process results in completion order](#asyncioas_completed) | `asyncio.as_completed(tasks)` |
+| [Wait for the first completion](#asynciowait) | `await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)` |
 | [Cancel siblings if one task fails](#taskgroup--finish-together-or-cancel-siblings-311) | `async with asyncio.TaskGroup() as group:` |
 | [Share a time limit across several awaits](#timeouts) | `async with asyncio.timeout(seconds):` |
 | [Limit simultaneous operations](#locks-events-and-concurrency-limits) | `asyncio.Semaphore(limit)` |
@@ -1653,17 +1653,16 @@ asyncio.run(main())                  # script entry point — creates the loop, 
 # Awaiting the same coroutine object twice raises RuntimeError. Call fetch() again for fresh work.
 ```
 
+Each snippet below assumes you're inside `async def main()` with `asyncio` and `fetch()` available. Run alternatives separately.
+
 ### Schedule a task, then wait for its result
 
 ```python
-# Examples below reuse asyncio and fetch() above. Try print(asyncio.run(overlap())) in a script.
-async def overlap():
-    slow = asyncio.create_task(fetch("a", delay=0.1))  # like executor.submit(), no .start()
-    fast = asyncio.create_task(fetch("b"))             # both are scheduled before we wait
+slow = asyncio.create_task(fetch("a", delay=0.1))  # like executor.submit(), no .start()
+fast = asyncio.create_task(fetch("b"))             # both are scheduled before we wait
 
-    a = await slow                   # only this caller waits. The fast task can finish meanwhile.
-    b = await fast                   # returns immediately if fast already finished
-    return a, b
+a = await slow                       # only this caller waits. The fast task can finish meanwhile.
+b = await fast                       # returns immediately if fast already finished
 
 # asyncio.create_task(coro) requires a coroutine. Prefer it when you have one.
 # asyncio.ensure_future(aw) accepts any awaitable, e.g. a callback's Awaitable[int] result.
@@ -1684,18 +1683,16 @@ async def overlap():
 ```python
 # An await can finish without suspending, e.g. awaiting a task that's already done.
 # sleep(0) always suspends this task so other ready work can run, with no timed delay.
-async def show_order():
-    loop = asyncio.get_running_loop()
-    loop.call_soon(print, "second")  # schedule a callback for the next loop turn
-    print("first")
-    await asyncio.sleep(0)           # the ready callback runs while this task is suspended
-    print("third")
+loop = asyncio.get_running_loop()
+loop.call_soon(print, "second")      # schedule a callback for the next loop turn
+print("first")
+await asyncio.sleep(0)               # the ready callback runs while this task is suspended
+print("third")
 
 # ⚠️ A slow synchronous call still blocks the loop until it returns, even inside async def.
 # For blocking I/O (file reads, requests.get, time.sleep), keep the loop free during the call.
-async def read_config(path):
-    from pathlib import Path
-    return await asyncio.to_thread(Path(path).read_text, encoding="utf-8")
+from pathlib import Path
+text = await asyncio.to_thread(Path(path).read_text, encoding="utf-8")
 
 # Cancelling the await won't stop an already-running thread. Keep thread boundaries explicit.
 ```
@@ -1705,26 +1702,23 @@ async def read_config(path):
 ```python
 from collections.abc import Awaitable, Callable
 
-# Read the return type of the callback to decide what to await.
-Job = Callable[[], Awaitable[int]]   # job() gives an awaitable, await job() gives an int
-Visit = Callable[[int], None]        # visit(value) runs synchronously
-
-async def report(job: Job, visit: Visit):
-    value = await job()              # a coroutine, Task or Future can all be awaited
-    visit(value)                     # ⚠️ await visit(value) would try to await None
+# Read each callback's return type to decide what to await.
+# job: Callable[[], Awaitable[int]]  → await job() gives an int
+# visit: Callable[[int], None]       → visit(value) runs synchronously
+value = await job()                  # a coroutine, Task or Future can all be awaited
+visit(value)                         # ⚠️ await visit(value) would try to await None
 
 # A Future holds one eventual outcome. A Task is a Future that runs a coroutine.
 # A callback can complete a plain Future. A Task gets its outcome from its coroutine.
-async def from_callback():
-    loop = asyncio.get_running_loop()
-    fut = loop.create_future()
+loop = asyncio.get_running_loop()
+fut = loop.create_future()
 
-    def on_ready():
-        if not fut.done():
-            fut.set_result(42)
+def on_ready():
+    if not fut.done():
+        fut.set_result(42)
 
-    loop.call_soon(on_ready)         # schedule the callback on this loop
-    return await fut                 # 42
+loop.call_soon(on_ready)             # schedule the callback on this loop
+value = await fut                    # 42
 
 # Task / asyncio.Future inspection. You can await the same one repeatedly.
 # task.done()        finished, failed or cancelled
@@ -1736,68 +1730,70 @@ async def from_callback():
 
 ### Running things concurrently — gather, as_completed and wait
 
-```python
-# gather schedules coroutine arguments and collects results in INPUT order.
-async def fetch_all(urls):
-    coros = [fetch(url) for url in urls]
-    return await asyncio.gather(*coros)    # O(n) bookkeeping plus the work itself
+For examples that take `tasks`, start with `tasks = [asyncio.create_task(fetch(u)) for u in urls]`.
 
+#### asyncio.gather
+
+```python
+# Schedule coroutines together and collect results in INPUT order. O(n) bookkeeping.
+coros = [fetch(url) for url in urls]
+results = await asyncio.gather(*coros)
 # ⚠️ Unpack a list with *. gather(coros) passes one list and raises TypeError.
 # ⚠️ [await fetch(url) for url in urls] runs one request at a time.
 # By default the first error propagates immediately. Siblings can keep running.
 # Cancelling gather itself cancels unfinished children.
 
-# Keep partial results when independent requests can fail.
-async def collect(urls):
-    urls = list(urls)                # keep the input order even for a one-shot iterator
-    results = await asyncio.gather(*(fetch(u) for u in urls), return_exceptions=True)
-    for url, result in zip(urls, results):
-        if isinstance(result, BaseException):   # includes a cancelled child
-            print(url, "failed", result)
-        else:
-            print(url, result)
+# Alternative — return_exceptions=True keeps successes and errors in their original positions.
+urls = list(urls)                    # preserve a one-shot iterator for zip()
+results = await asyncio.gather(*(fetch(u) for u in urls), return_exceptions=True)
+for url, result in zip(urls, results):
+    if isinstance(result, BaseException):  # includes a cancelled child
+        print(url, "failed", result)
+    else:
+        print(url, result)
+```
 
-# as_completed — process results in COMPLETION order, O(n) bookkeeping.
-# ⚠️ If you exit either loop early, remaining tasks keep running. See race() below for cleanup.
-async def print_as_ready(urls):
-    tasks = [asyncio.create_task(fetch(u)) for u in urls]
-    # Plain for can't await. It can hand you a coroutine before ANY task has finished.
-    for next_completion in asyncio.as_completed(tasks):
-        result = await next_completion  # wait here only if no completion is queued
-        print(result)
+#### asyncio.as_completed
 
-# Python 3.13+ — async for does the waiting before entering the loop body.
-async def print_as_ready_async(urls):
-    tasks = [asyncio.create_task(fetch(u)) for u in urls]
-    async for task in asyncio.as_completed(tasks):
-        print(task.result())         # original task, already done. Returns its value or raises its error.
+```python
+# Process results in COMPLETION order. O(n) bookkeeping.
+# Plain for can hand you a coroutine before ANY task has finished.
+for next_completion in asyncio.as_completed(tasks):
+    result = await next_completion   # wait here only if no completion is queued
+    print(result)
 
-# wait takes one collection and returns two SETS of the original Tasks or Futures.
-# Call task.result() on a finished task to get its value or re-raise its error.
-# ⚠️ Empty input — await asyncio.wait([]) raises ValueError. await asyncio.gather(*[]) returns [].
-# ⚠️ Bare coroutine objects are rejected in 3.11+. A timeout leaves pending work alive.
-async def poll(tasks):
-    done, pending = await asyncio.wait(     # O(n) bookkeeping
-        tasks, timeout=5, return_when=asyncio.FIRST_COMPLETED,
-    )
-    # FIRST_COMPLETED — success, error or cancellation. Several may finish together.
-    # FIRST_EXCEPTION — first exception, otherwise wait for all. ALL_COMPLETED is the default.
-    return done, pending                    # done can be empty on timeout
+# Python 3.13+ alternative — async for waits before entering the loop body.
+async for task in asyncio.as_completed(tasks):
+    print(task.result())             # original task, already done. Returns its value or raises its error.
 
-# Race requests and keep the first completion, even if it raises.
-async def race(urls):
-    tasks = [asyncio.create_task(fetch(url)) for url in urls]
-    if not tasks:
-        return None
-    try:
-        done, pending = await poll(tasks)
-        if not done:
-            raise TimeoutError
-        return done.pop().result()          # arbitrary winner on a tie
-    finally:
-        for task in tasks:
-            task.cancel()                   # harmless for finished tasks
-        await asyncio.gather(*tasks, return_exceptions=True)  # drain losers and retrieve errors
+# ⚠️ Exit either loop early and remaining tasks keep running. See the finally block below.
+```
+
+#### asyncio.wait
+
+```python
+# Pass ONE collection. Get two SETS of the original Tasks or Futures. O(n) bookkeeping.
+done, pending = await asyncio.wait(tasks, timeout=5, return_when=asyncio.FIRST_COMPLETED)
+# FIRST_COMPLETED — success, error or cancellation. Several may finish together.
+# FIRST_EXCEPTION — first exception, otherwise wait for all. ALL_COMPLETED is the default.
+# A timeout can leave done empty. Pending tasks keep running.
+# ⚠️ Bare coroutines are rejected in 3.11+. await asyncio.wait([]) raises ValueError.
+# With empty input, await asyncio.gather(*[]) returns [].
+for task in done:
+    print(task.result())             # read each value or re-raise its error
+
+# Alternative — keep only the first completion and clean up the whole batch.
+if not tasks:
+    return None
+try:
+    done, pending = await asyncio.wait(tasks, timeout=5, return_when=asyncio.FIRST_COMPLETED)
+    if not done:
+        raise TimeoutError
+    return done.pop().result()       # arbitrary winner on a tie
+finally:
+    for task in tasks:
+        task.cancel()                # harmless for finished tasks
+    await asyncio.gather(*tasks, return_exceptions=True)  # drain tasks and retrieve errors
 ```
 
 ### Async iteration & generators
@@ -1821,12 +1817,10 @@ async def fetch_pages(url, get):
         yield page                   # lazy — one page at a time
         url = page.next_url
 
-async def preview(start, get, keep):
-    pages = fetch_pages(start, get)
-    first = await anext(pages, None)  # one page, or None if exhausted (3.10+)
-    # Async list comprehensions (3.6+) collect the remaining results in memory.
-    kept = [p async for p in pages if await keep(p)]  # O(n) iterations
-    return first, kept
+pages = fetch_pages(start, get)
+first = await anext(pages, None)  # one page, or None if exhausted (3.10+)
+# Async list comprehensions (3.6+) collect the remaining results in memory.
+kept = [p async for p in pages if await keep(p)]  # O(n) iterations
 ```
 
 ```python
@@ -1844,19 +1838,18 @@ async def letters():
     finally:
         print("cleanup")             # runs on exhaustion, close or error. You can await here.
 
-async def demo_close():
-    stream = letters()
-    print(await anext(stream))       # a — paused at the first yield
-    await stream.aclose()            # prints "closed early", then "cleanup"
+stream = letters()
+print(await anext(stream))       # a — paused at the first yield
+await stream.aclose()            # prints "closed early", then "cleanup"
 
-    # ⚠️ break alone doesn't guarantee prompt cleanup. aclosing (3.10+) awaits
-    # stream.aclose() on block exit, even if the consumer raises an exception.
-    async with aclosing(letters()) as stream:
-        async for letter in stream:
-            break                    # same two messages when the async with block exits
+# ⚠️ break alone doesn't guarantee prompt cleanup. aclosing (3.10+) awaits
+# stream.aclose() on block exit, even if the consumer raises an exception.
+async with aclosing(letters()) as stream:
+    async for letter in stream:
+        break                    # same two messages when the async with block exits
 
-    both = [letter async for letter in letters()]  # normal exhaustion prints only "cleanup"
-    assert both == ["a", "b"]
+both = [letter async for letter in letters()]  # normal exhaustion prints only "cleanup"
+assert both == ["a", "b"]
 ```
 
 ### Async context managers
@@ -1873,63 +1866,57 @@ async def connection(connect, dsn):
     finally:
         await conn.close()           # also runs on errors and cancellation
 
-async def query(pool, sql):
-    async with pool.acquire() as conn:
-        return await conn.execute(sql)
+async with pool.acquire() as conn:
+    rows = await conn.execute(sql)
 ```
 
 ### Cancellation
 
 ```python
-# cancel() asks the loop to raise CancelledError in the task at the next opportunity.
+# In the caller, cancel() requests cancellation at the task's next opportunity.
 # Directly awaiting a cancelled task raises CancelledError in the waiter too.
-async def stop_worker(task):
-    task.cancel()                    # False if already done. True doesn't guarantee cancellation.
-    await asyncio.wait({task})       # wait for cleanup without re-raising the worker's cancellation
-    if not task.cancelled():
-        task.result()                # surface any unexpected worker error
+task.cancel()                    # False if already done. True doesn't guarantee cancellation.
+await asyncio.wait({task})       # wait for cleanup without re-raising the worker's cancellation
+if not task.cancelled():
+    task.result()                # surface any unexpected worker error
 
-# Cancellation is cooperative. A CPU loop with no suspension can delay it indefinitely.
+# Inside the task, cancellation is cooperative. A CPU loop with no suspension can delay it indefinitely.
 # ⚠️ A task cancelled before it starts may never enter its try/finally.
 # CancelledError inherits from BaseException (3.8+), so except Exception misses it.
-async def worker(work, cleanup):
-    try:
-        await work()
-    except asyncio.CancelledError:
-        print("stopping")            # only catch it if you need cancellation-specific handling
-        raise                        # swallowing it can break TaskGroup and timeouts
-    finally:
-        await cleanup()              # also runs on success or an ordinary exception
+try:
+    await work()
+except asyncio.CancelledError:
+    print("stopping")            # only catch it if you need cancellation-specific handling
+    raise                        # swallowing it can break TaskGroup and timeouts
+finally:
+    await cleanup()              # also runs on success or an ordinary exception
 ```
 
 ### Timeouts
 
 ```python
 # Python 3.11+ — catch the built-in TimeoutError outside the timeout scope.
-async def fetch_pair():
-    try:
-        async with asyncio.timeout(2):      # one shared budget for both awaits
-            a = await fetch("a")
-            b = await fetch("b")
-            return a, b
-    except TimeoutError:
-        return None
+try:
+    async with asyncio.timeout(2):      # one shared budget for both awaits
+        a = await fetch("a")
+        b = await fetch("b")
+        pair = (a, b)
+except TimeoutError:
+    pair = None
 
 # timeout() cancels the CURRENT task. Inside, the task sees CancelledError.
 # The context manager turns its own cancellation into TimeoutError on exit.
 # wait_for() applies a deadline to ONE awaitable and cancels it on timeout.
-async def fetch_one(url):
-    try:
-        return await asyncio.wait_for(fetch(url), timeout=2)
-    except TimeoutError:                    # asyncio.TimeoutError before 3.11
-        return None                         # cancellation cleanup can take extra time
+try:
+    result = await asyncio.wait_for(fetch(url), timeout=2)
+except TimeoutError:                    # asyncio.TimeoutError before 3.11
+    result = None                         # cancellation cleanup can take extra time
 
 # Stop waiting without cancelling work shared with another caller.
-async def read_shared(task):
-    try:
-        return await asyncio.wait_for(asyncio.shield(task), timeout=2)
-    except TimeoutError:
-        return None                         # the owner still holds and awaits task
+try:
+    result = await asyncio.wait_for(asyncio.shield(task), timeout=2)
+except TimeoutError:
+    result = None                         # the owner still holds and awaits task
 
 # ⚠️ shield protects the inner task from the waiter's cancellation.
 # The waiter can still get CancelledError. A direct task.cancel() still works.
@@ -1939,11 +1926,10 @@ async def read_shared(task):
 
 ```python
 # Prefer a group when the work belongs together and one failure should stop the rest.
-async def fetch_both():
-    async with asyncio.TaskGroup() as group:
-        a = group.create_task(fetch("a"))
-        b = group.create_task(fetch("b"))
-    return a.result(), b.result()            # normal exit waits for every group member
+async with asyncio.TaskGroup() as group:
+    a = group.create_task(fetch("a"))
+    b = group.create_task(fetch("b"))
+results = a.result(), b.result()            # normal exit waits for every group member
 
 # An ordinary child failure cancels unfinished siblings. The group waits for cleanup,
 # then raises an ExceptionGroup containing failures, excluding sibling cancellations.
@@ -1958,36 +1944,33 @@ async def fetch_both():
 ```python
 # Use these within one event loop. They aren't thread-safe.
 # Lock — keep two writes together. All writers must share the same asyncio.Lock().
-async def write_pair(lock, write, first, second):
-    async with lock:
-        await write(first)           # other tasks can run, but the lock stays held
-        await write(second)          # ⚠️ slow I/O here delays every waiter on this lock
+async with lock:
+    await write(first)           # other tasks can run, but the lock stays held
+    await write(second)          # ⚠️ slow I/O here delays every waiter on this lock
 
 # Event — start a client as soon as the server is listening, while it keeps serving.
-async def startup(server, request):
-    ready = asyncio.Event()                 # initially clear
+ready = asyncio.Event()                 # initially clear
 
-    async def serve():
-        await server.listen()
-        ready.set()                         # O(w) — wake all w waiters. clear() resets the flag.
-        await server.handle_one_request()
+async def serve():
+    await server.listen()
+    ready.set()                         # O(w) — wake all w waiters. clear() resets the flag.
+    await server.handle_one_request()
 
-    async with asyncio.TaskGroup() as group:
-        group.create_task(serve())
-        await ready.wait()                  # returns immediately if already set
-        await request()
+async with asyncio.TaskGroup() as group:
+    group.create_task(serve())
+    await ready.wait()                  # returns immediately if already set
+    await request()
 
 # Semaphore — cap simultaneous requests. TaskGroup has no max_workers.
-async def fetch_limited(urls, limit=10):
-    slots = asyncio.Semaphore(limit)        # O(1) setup, use a positive limit
+slots = asyncio.Semaphore(limit)        # O(1) setup, use a positive limit
 
-    async def one(url):
-        async with slots:                   # release on return, error or cancellation
-            return await fetch(url)
+async def one(url):
+    async with slots:                   # release on return, error or cancellation
+        return await fetch(url)
 
-    async with asyncio.TaskGroup() as group:
-        tasks = [group.create_task(one(u)) for u in urls]
-    return [task.result() for task in tasks]
+async with asyncio.TaskGroup() as group:
+    tasks = [group.create_task(one(u)) for u in urls]
+results = [task.result() for task in tasks]
 
 # ⚠️ Still O(n) tasks. For a large stream, bound the backlog AND the worker count.
 ```
@@ -2005,30 +1988,29 @@ async def fetch_limited(urls, limit=10):
 
 # Each put adds one unfinished item. get removes it from the queue, task_done marks it handled.
 # ⚠️ An empty queue can have busy workers. join waits for the unfinished count to reach zero.
-async def process_all(items, process, workers=4):
-    if workers < 1:
-        raise ValueError("need at least one worker")
-    q = asyncio.Queue(maxsize=100)
-    STOP = object()
+if workers < 1:
+    raise ValueError("need at least one worker")
+q = asyncio.Queue(maxsize=100)
+STOP = object()
 
-    async def consume():
-        while True:
-            item = await q.get()
-            try:
-                if item is STOP:
-                    return
-                await process(item)
-            finally:
-                q.task_done()               # once per get, INCLUDING STOP. O(w) to wake w joiners.
+async def consume():
+    while True:
+        item = await q.get()
+        try:
+            if item is STOP:
+                return
+            await process(item)
+        finally:
+            q.task_done()               # once per get, INCLUDING STOP. O(w) to wake w joiners.
 
-    async with asyncio.TaskGroup() as group:
-        for _ in range(workers):
-            group.create_task(consume())
-        for item in items:                  # producer slows down when the queue fills
-            await q.put(item)
-        for _ in range(workers):
-            await q.put(STOP)               # one sentinel per worker, no leftover sentinel
-        await q.join()                      # drain items. Group exit waits for the workers.
+async with asyncio.TaskGroup() as group:
+    for _ in range(workers):
+        group.create_task(consume())
+    for item in items:                  # producer slows down when the queue fills
+        await q.put(item)
+    for _ in range(workers):
+        await q.put(STOP)               # one sentinel per worker, no leftover sentinel
+    await q.join()                      # drain items. Group exit waits for the workers.
 
 # Alternative without sentinels — finish producing, await q.join(), then cancel and await
 # the consumers. join() alone leaves them waiting in get().

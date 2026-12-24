@@ -1624,9 +1624,9 @@ finally:
 | [Schedule work now and await it later](#schedule-a-task-then-wait-for-its-result) | `task = asyncio.create_task(fetch(url))` |
 | [Give other ready tasks a turn](#when-does-the-event-loop-get-a-turn) | `await asyncio.sleep(0)` |
 | [Keep blocking I/O off the event loop](#when-does-the-event-loop-get-a-turn) | `await asyncio.to_thread(fn, arg)` |
-| [Collect results in input order](#running-things-concurrently--gather-vs-as_completed) | `await asyncio.gather(*tasks)` |
-| [Process results in completion order](#running-things-concurrently--gather-vs-as_completed) | `asyncio.as_completed(tasks)` |
-| [Wait for the first completion](#wait--handle-the-first-result-or-a-partial-batch) | `await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)` |
+| [Collect results in input order](#running-things-concurrently--gather-as_completed-and-wait) | `await asyncio.gather(*tasks)` |
+| [Process results in completion order](#running-things-concurrently--gather-as_completed-and-wait) | `asyncio.as_completed(tasks)` |
+| [Wait for the first completion](#running-things-concurrently--gather-as_completed-and-wait) | `await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)` |
 | [Cancel siblings if one task fails](#taskgroup--finish-together-or-cancel-siblings-311) | `async with asyncio.TaskGroup() as group:` |
 | [Share a time limit across several awaits](#timeouts) | `async with asyncio.timeout(seconds):` |
 | [Limit simultaneous operations](#locks-events-and-concurrency-limits) | `asyncio.Semaphore(limit)` |
@@ -1734,7 +1734,7 @@ async def from_callback():
 #                    and CancelledError after cancellation. Use await task to wait.
 ```
 
-### Running things concurrently — gather vs. as_completed
+### Running things concurrently — gather, as_completed and wait
 
 ```python
 # gather schedules coroutine arguments and collects results in INPUT order.
@@ -1763,6 +1763,33 @@ async def print_as_ready(urls):
     for next_result in asyncio.as_completed(tasks):
         print(await next_result)     # plain for yields a wrapper coroutine for the next result
     # ⚠️ If you exit early, remaining tasks keep running. See race() below for cleanup.
+
+# wait takes one collection and returns two SETS of the original Tasks or Futures.
+# Call task.result() on a finished task to get its value or re-raise its error.
+# ⚠️ Empty input — await asyncio.wait([]) raises ValueError. await asyncio.gather(*[]) returns [].
+# ⚠️ Bare coroutine objects are rejected in 3.11+. A timeout leaves pending work alive.
+async def poll(tasks):
+    done, pending = await asyncio.wait(     # O(n) bookkeeping
+        tasks, timeout=5, return_when=asyncio.FIRST_COMPLETED,
+    )
+    # FIRST_COMPLETED — success, error or cancellation. Several may finish together.
+    # FIRST_EXCEPTION — first exception, otherwise wait for all. ALL_COMPLETED is the default.
+    return done, pending                    # done can be empty on timeout
+
+# Race requests and keep the first completion, even if it raises.
+async def race(urls):
+    tasks = [asyncio.create_task(fetch(url)) for url in urls]
+    if not tasks:
+        return None
+    try:
+        done, pending = await poll(tasks)
+        if not done:
+            raise TimeoutError
+        return done.pop().result()          # arbitrary winner on a tie
+    finally:
+        for task in tasks:
+            task.cancel()                   # harmless for finished tasks
+        await asyncio.gather(*tasks, return_exceptions=True)  # drain losers and retrieve errors
 ```
 
 ### Async iteration & generators
@@ -1916,35 +1943,6 @@ async def fetch_both():
 # A running member can add children to the same active group, even while the group
 # is waiting to exit. Unlike a pool in shutdown, the group accepts them until the last
 # task finishes (unless the group is aborting). Use group.create_task() to enroll them.
-```
-
-### wait — handle the first result or a partial batch
-
-```python
-# wait returns two SETS. Pass a nonempty collection of Tasks or Futures.
-# ⚠️ Bare coroutine objects are rejected in 3.11+. A timeout leaves pending work alive.
-async def poll(tasks):
-    done, pending = await asyncio.wait(     # O(n) bookkeeping
-        tasks, timeout=5, return_when=asyncio.FIRST_COMPLETED,
-    )
-    # FIRST_COMPLETED — success, error or cancellation. Several may finish together.
-    # FIRST_EXCEPTION — first exception, otherwise wait for all. ALL_COMPLETED is the default.
-    return done, pending                    # done can be empty on timeout
-
-# Race requests and keep the first completion, even if it raises.
-async def race(urls):
-    tasks = [asyncio.create_task(fetch(url)) for url in urls]
-    if not tasks:
-        return None
-    try:
-        done, pending = await poll(tasks)
-        if not done:
-            raise TimeoutError
-        return done.pop().result()          # arbitrary winner on a tie
-    finally:
-        for task in tasks:
-            task.cancel()                   # harmless for finished tasks
-        await asyncio.gather(*tasks, return_exceptions=True)  # drain losers and retrieve errors
 ```
 
 ### Locks, events and concurrency limits

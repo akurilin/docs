@@ -1907,7 +1907,23 @@ finally:
 ### Timeouts
 
 ```python
-# Python 3.11+ — catch the built-in TimeoutError outside the timeout scope.
+# asyncio.timeout() (Python 3.11+)
+# When the deadline expires, asyncio.timeout() requests cancellation of the CURRENT task.
+# Cancellation can propagate through whatever that task is awaiting at the time.
+#
+# await a                       → cancels a
+# await asyncio.gather(a, b)    → cancels each unfinished task in the batch
+# await asyncio.wait({a, b})    → a and b keep running
+# await asyncio.shield(a)       → a keeps running
+#
+# ⚠️ Creating a task inside the block doesn't tie it to the deadline.
+# If you create a, b and c but await only asyncio.gather(a, b), c keeps running.
+#
+# Inside the block, the current task sees CancelledError at the interrupted await.
+# Tasks cancelled through that await also receive CancelledError.
+# If the timeout's CancelledError exits the block, the context manager converts it
+# to TimeoutError for the current task only. Catch TimeoutError outside.
+
 try:
     async with asyncio.timeout(2):      # one shared budget for both awaits
         a = await fetch("a")
@@ -1916,8 +1932,6 @@ try:
 except TimeoutError:
     pair = None
 
-# timeout() cancels the CURRENT task. Inside, the task sees CancelledError.
-# The context manager turns its own cancellation into TimeoutError on exit.
 # wait_for() applies a deadline to ONE awaitable and cancels it on timeout.
 try:
     result = await asyncio.wait_for(fetch(url), timeout=2)

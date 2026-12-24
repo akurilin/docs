@@ -1859,19 +1859,25 @@ assert both == ["a", "b"]
 ### Async context managers
 
 ```python
+# 1. Consume an existing async context manager.
+# AsyncContextManager[Connection] tells you that conn will be a Connection.
+async with manager as conn:          # Python binds the result of await manager.__aenter__() to conn
+    rows = await conn.execute(sql)   # you await the work inside the block
+# Once entry succeeds, Python awaits manager.__aexit__() on the way out,
+# even if the block returns early, raises an exception or gets cancelled.
+
+# 2. Create a manager like the one above with @asynccontextmanager.
 from contextlib import asynccontextmanager
 
-# async with lets __aenter__ and __aexit__ await setup and teardown.
 @asynccontextmanager
 async def connection(connect, dsn):
-    conn = await connect(dsn)
+    conn = await connect(dsn)        # entry runs the code up to yield
     try:
-        yield conn                   # one value for the as clause
+        yield conn                   # yield once to supply the "as" value, then pause during the block
     finally:
-        await conn.close()           # also runs on errors and cancellation
+        await conn.close()           # exit runs cleanup, including on errors and cancellation
 
-async with pool.acquire() as conn:
-    rows = await conn.execute(sql)
+manager = connection(connect, dsn)   # creates the manager. The connection opens on entry.
 ```
 
 ### Cancellation

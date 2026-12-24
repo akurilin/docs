@@ -1621,11 +1621,10 @@ finally:
 
 ## Concurrency: asyncio
 
-### Call a coroutine, then await it
-
 ```python
 import asyncio
 
+# Call a coroutine, then await it.
 async def fetch(url: str, delay: float = 0.01) -> str:
     await asyncio.sleep(delay)       # stand-in for network I/O
     return f"data from {url}"        # O(output length)
@@ -1640,12 +1639,8 @@ asyncio.run(main())                  # script entry point — creates the loop, 
 # Already inside async code? Use await main(). A nested asyncio.run() raises RuntimeError.
 # ⚠️ Forget to await or schedule a coroutine and its body never runs (RuntimeWarning).
 # Awaiting the same coroutine object twice raises RuntimeError. Call fetch() again for fresh work.
-```
 
-### Schedule a task, then wait for its result
-
-```python
-# Examples below reuse asyncio and fetch() above. Try print(asyncio.run(overlap())) in a script.
+# Schedule both tasks before awaiting either. Try print(asyncio.run(overlap())).
 async def overlap():
     slow = asyncio.create_task(fetch("a", delay=0.1))  # like executor.submit(), no .start()
     fast = asyncio.create_task(fetch("b"))             # both are scheduled before we wait
@@ -1662,11 +1657,8 @@ async def overlap():
 # ⚠️ Scheduled doesn't mean started. By default the loop gets a turn when the caller suspends.
 # If one job needs another to reach a specific point first, signal it explicitly (see Event below).
 # Keep a reference to each task until it's finished and retrieve its result or exception.
-```
 
-### When does the event loop get a turn?
-
-```python
+# When does the event loop get a turn?
 # An await can finish without suspending, e.g. awaiting a task that's already done.
 # sleep(0) always suspends this task so other ready work can run, with no timed delay.
 async def visit_all(values, visit):
@@ -1681,11 +1673,7 @@ async def read_config(path):
     return await asyncio.to_thread(Path(path).read_text, encoding="utf-8")
 
 # Cancelling the await won't stop an already-running thread. Keep thread boundaries explicit.
-```
 
-### Coroutines, Tasks and Futures
-
-```python
 from collections.abc import Awaitable, Callable
 
 # Read the return type of the callback to decide what to await.
@@ -1715,11 +1703,7 @@ async def from_callback():
 # task.result()      value or re-raised error. ⚠️ A pool Future can block here. A Task NEVER waits.
 # task.exception()   error or None. Both methods raise InvalidStateError while pending
 #                    and CancelledError after cancellation. Use await task to wait.
-```
 
-### Running things concurrently — gather vs. as_completed
-
-```python
 # gather schedules coroutine arguments and collects results in INPUT order.
 async def fetch_all(urls):
     coros = [fetch(url) for url in urls]
@@ -1746,11 +1730,7 @@ async def print_as_ready(urls):
     for next_result in asyncio.as_completed(tasks):
         print(await next_result)     # plain for yields a wrapper coroutine for the next result
     # ⚠️ If you exit early, remaining tasks keep running. See race() below for cleanup.
-```
 
-### Async iteration & generators
-
-```python
 from collections.abc import AsyncIterable, AsyncIterator
 
 # async def WITH yield creates an async generator. Calling it gives an iterator.
@@ -1777,11 +1757,7 @@ async def preview(start, get, keep):
     # Async list comprehensions (3.6+) collect the remaining results in memory.
     kept = [p async for p in pages if await keep(p)]  # O(n) iterations
     return first, kept
-```
 
-### Async context managers
-
-```python
 from contextlib import asynccontextmanager
 
 # async with lets __aenter__ and __aexit__ await setup and teardown.
@@ -1796,11 +1772,7 @@ async def connection(connect, dsn):
 async def query(pool, sql):
     async with pool.acquire() as conn:
         return await conn.execute(sql)
-```
 
-### Cancellation
-
-```python
 # cancel() asks the loop to raise CancelledError in the task at the next opportunity.
 # Directly awaiting a cancelled task raises CancelledError in the waiter too.
 async def stop_worker(task):
@@ -1820,11 +1792,7 @@ async def worker(work, cleanup):
         raise                        # swallowing it can break TaskGroup and timeouts
     finally:
         await cleanup()              # also runs on success or an ordinary exception
-```
 
-### Timeouts
-
-```python
 # Python 3.11+ — catch the built-in TimeoutError outside the timeout scope.
 async def fetch_pair():
     try:
@@ -1853,11 +1821,8 @@ async def read_shared(task):
 
 # ⚠️ shield protects the inner task from the waiter's cancellation.
 # The waiter can still get CancelledError. A direct task.cancel() still works.
-```
 
-### TaskGroup — finish together or cancel siblings (3.11+)
-
-```python
+# TaskGroup — finish together or cancel siblings (3.11+)
 # Prefer a group when the work belongs together and one failure should stop the rest.
 async def fetch_both():
     async with asyncio.TaskGroup() as group:
@@ -1871,11 +1836,7 @@ async def fetch_both():
 # A running member can add children to the same active group, even while the group
 # is waiting to exit. Unlike a pool in shutdown, the group accepts them until the last
 # task finishes (unless the group is aborting). Use group.create_task() to enroll them.
-```
 
-### wait — handle the first result or a partial batch
-
-```python
 # wait returns two SETS. Pass a nonempty collection of Tasks or Futures.
 # ⚠️ Bare coroutine objects are rejected in 3.11+. A timeout leaves pending work alive.
 async def poll(tasks):
@@ -1900,11 +1861,7 @@ async def race(urls):
         for task in tasks:
             task.cancel()                   # harmless for finished tasks
         await asyncio.gather(*tasks, return_exceptions=True)  # drain losers and retrieve errors
-```
 
-### Locks, events and concurrency limits
-
-```python
 # Use these within one event loop. They aren't thread-safe.
 # Lock — protect a shared update that spans an await.
 async def refresh(lock, cache, key):
@@ -1940,11 +1897,8 @@ async def fetch_limited(urls, limit=10):
     return [task.result() for task in tasks]
 
 # ⚠️ Still O(n) tasks. For a large stream, bound the backlog AND the worker count.
-```
 
-### Queues — backpressure and shutdown
-
-```python
+# Queues — backpressure and shutdown
 # FIFO like queue.Queue. Operations suspend the caller when they need to wait.
 # q = asyncio.Queue(maxsize=100)     O(1) setup. Zero (the default) is unbounded.
 # await q.put(item)                  wait for space. q.put_nowait(item) raises asyncio.QueueFull.

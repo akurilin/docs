@@ -1628,6 +1628,12 @@ async def fetch(url):
     await asyncio.sleep(1)           # yields control — DON'T use time.sleep here
     return f"data from {url}"        # O(output length)
 
+# Give other ready tasks a turn between short synchronous calls.
+async def visit_all(values, visit):
+    for value in values:
+        visit(value)                 # the event loop stays busy until this returns
+        await asyncio.sleep(0)       # yield to the event loop without adding a delay
+
 # Top-level entry — creates and runs an event loop
 asyncio.run(main())
 
@@ -1860,7 +1866,6 @@ result = await asyncio.to_thread(blocking_fn, arg1, arg2)
 
 - Calling a blocking sync function (e.g. `time.sleep`, `requests.get`) inside async code **freezes the entire event loop**. Wrap with `await asyncio.to_thread(...)`.
 - Forgetting to `await` a coroutine — it just creates a coroutine object that never runs. Linters / type checkers will warn.
-- `await asyncio.sleep(0)` is the idiom for "yield to the event loop once".
 - Mixing threading and asyncio works but is tricky. Pick one model when you can.
 
 ---

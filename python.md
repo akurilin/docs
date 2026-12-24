@@ -578,7 +578,9 @@ def count_up_to(n):
 g = count_up_to(3)          # O(1) — ⚠️ NOTHING has run yet — just returns a generator object
 next(g)                     # O(1) — 0   — runs until first yield
 next(g)                     # O(1) — 1
-next(g, "done")             # O(1) — ⚠️ bare next() raises StopIteration once exhausted; pass a default to get it back instead
+next(g, "done")             # O(1) — 2 here. The default is used only after exhaustion.
+g.close()                   # raises GeneratorExit at the paused yield, running any enclosing finally
+next(g, "done")             # "done" — bare next(g) would raise StopIteration
 list(count_up_to(3))        # O(n) — [0, 1, 2]
 for x in count_up_to(3):    # O(n) yields — the usual way to consume
     process(x)
@@ -1790,6 +1792,36 @@ async def preview(start, get, keep):
     # Async list comprehensions (3.6+) collect the remaining results in memory.
     kept = [p async for p in pages if await keep(p)]  # O(n) iterations
     return first, kept
+```
+
+```python
+# Closing a suspended generator raises GeneratorExit right at the yield.
+# ⚠️ It inherits from BaseException, so except Exception won't catch it.
+from contextlib import aclosing
+
+async def letters():
+    try:
+        yield "a"
+        yield "b"
+    except GeneratorExit:            # optional — only if you need to detect closure
+        print("closed early")
+        raise                        # aclose() handles GeneratorExit for the caller
+    finally:
+        print("cleanup")             # runs on exhaustion, close or error. You can await here.
+
+async def demo_close():
+    stream = letters()
+    print(await anext(stream))       # a — paused at the first yield
+    await stream.aclose()            # prints "closed early", then "cleanup"
+
+    # ⚠️ break alone doesn't guarantee prompt cleanup. aclosing (3.10+) awaits
+    # stream.aclose() on block exit, even if the consumer raises an exception.
+    async with aclosing(letters()) as stream:
+        async for letter in stream:
+            break                    # same two messages when the async with block exits
+
+    both = [letter async for letter in letters()]  # normal exhaustion prints only "cleanup"
+    assert both == ["a", "b"]
 ```
 
 ### Async context managers

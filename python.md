@@ -1902,6 +1902,18 @@ except asyncio.CancelledError:
     raise                        # swallowing it can break TaskGroup and timeouts
 finally:
     await cleanup()              # also runs on success or an ordinary exception
+
+# asyncio.shield — finish saving a draft before passing cancellation on.
+# Assume save_draft() succeeds and the caller is cancelled at most once.
+save = asyncio.create_task(save_draft())
+try:
+    await asyncio.shield(save)   # cancelling this caller leaves the save running
+except asyncio.CancelledError:
+    await save                   # wait for the SAME save, even if it already finished
+    raise                        # now the caller's cancellation can propagate
+
+# ⚠️ shield protects the save. The caller still gets CancelledError immediately.
+# A direct save.cancel() or a second cancellation during plain await save can stop it.
 ```
 
 ### Timeouts
@@ -1943,9 +1955,6 @@ try:
     result = await asyncio.wait_for(asyncio.shield(task), timeout=2)
 except TimeoutError:
     result = None                         # the owner still holds and awaits task
-
-# ⚠️ shield protects the inner task from the waiter's cancellation.
-# The waiter can still get CancelledError. A direct task.cancel() still works.
 ```
 
 ### TaskGroup — finish together or cancel siblings (3.11+)

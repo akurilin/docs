@@ -1623,11 +1623,14 @@ finally:
 | [Tell a coroutine, Task and Future apart](#coroutines-tasks-and-futures) | `await coro` runs it in this task. `create_task(coro)` gives it its own task. |
 | [Run one coroutine and get its result](#call-a-coroutine-then-await-it) | `result = await fetch(url)` |
 | [Schedule work now and await it later](#schedule-a-task-then-wait-for-its-result) | `task = asyncio.create_task(fetch(url))` |
+| [Wait for one task's result](#schedule-a-task-then-wait-for-its-result) | `await task` raises the task's error on failure. |
+| [Read a finished task's result](#awaitable-callbacks-and-future-results) | `task.result()` raises the task's error on failure. It never waits. |
 | [Give other ready tasks a turn](#when-does-the-event-loop-get-a-turn) | `await asyncio.sleep(0)` |
 | [Keep blocking I/O off the event loop](#when-does-the-event-loop-get-a-turn) | `await asyncio.to_thread(fn, arg)` |
-| [Collect results in input order](#asynciogather) | `await asyncio.gather(*tasks)` |
+| [Collect results in input order](#asynciogather) | `await asyncio.gather(*tasks)` raises the first child error. |
+| [Collect errors as values](#asynciogather) | `await asyncio.gather(*tasks, return_exceptions=True)` returns child errors in the list. |
 | [Process results in completion order](#asyncioas_completed) | `asyncio.as_completed(tasks)` |
-| [Wait for the first completion](#asynciowait) | `await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)` |
+| [Wait for the first completion](#asynciowait) | `await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)` leaves child errors on the tasks. |
 | [Cancel siblings if one task fails](#taskgroup--finish-together-or-cancel-siblings-311) | `async with asyncio.TaskGroup() as group:` |
 | [Share a time limit across several awaits](#timeouts) | `async with asyncio.timeout(seconds):` |
 | [Limit simultaneous operations](#locks-events-and-concurrency-limits) | `asyncio.Semaphore(limit)` |
@@ -1679,6 +1682,7 @@ async def who_am_i():
 caller = asyncio.current_task()
 direct = await who_am_i()
 child = asyncio.create_task(who_am_i())
+# Raises the child's error on failure or CancelledError if the child was cancelled.
 scheduled = await child
 
 print(direct is caller)              # True — direct await stays in the caller
@@ -1752,9 +1756,11 @@ value = await fut                    # 42
 # Task / asyncio.Future inspection. You can await the same one repeatedly.
 # task.done()        finished, failed or cancelled
 # task.cancelled()   finished by propagating CancelledError
-# task.result()      value or re-raised error. ⚠️ A pool Future can block here. A Task NEVER waits.
-# task.exception()   error or None. Both methods raise InvalidStateError while pending
-#                    and CancelledError after cancellation. Use await task to wait.
+# task.result()      raises the stored error on failure, returns the value on success
+# task.exception()   returns the stored error on failure, returns None on success
+# Both raise InvalidStateError while pending and CancelledError if cancelled.
+# Neither waits. Use await task to wait and get the value or raise the error.
+# ⚠️ A concurrent.futures.Future from a thread pool can block on result().
 ```
 
 ### Running things concurrently — gather, as_completed and wait
@@ -1766,23 +1772,23 @@ For examples that take `tasks`, start with `tasks = [asyncio.create_task(fetch(u
 ```python
 # Schedule coroutines together and collect results in INPUT order. O(n) bookkeeping.
 coros = [fetch(url) for url in urls]
+# Raises the first child error by default. A cancelled child raises CancelledError.
+# Unfinished siblings can keep running.
 results = await asyncio.gather(*coros)
 # ⚠️ Unpack a list with *. gather(coros) passes one list and raises TypeError.
 # ⚠️ [await fetch(url) for url in urls] runs one request at a time.
-# return_exceptions=False (default) — await raises the first child error immediately.
-# A cancelled child raises CancelledError here. Siblings can keep running.
 
-# return_exceptions=True — gather waits for all children and returns their exceptions
-# as list items in input order. Child errors no longer propagate to the caller.
-# e.g. ['data from a', ValueError('bad URL'), CancelledError('')]
-# ⚠️ With either setting, cancelling gather itself still cancels unfinished children.
 urls = list(urls)                    # preserve a one-shot iterator for zip()
+# Does not raise child errors. Waits for all children and returns errors as list items.
+# e.g. ['data from a', ValueError('bad URL'), CancelledError('')]
 results = await asyncio.gather(*(fetch(u) for u in urls), return_exceptions=True)
 for url, result in zip(urls, results):
     if isinstance(result, BaseException):  # includes a cancelled child
         print(url, "failed", result)
     else:
         print(url, result)
+
+# ⚠️ With either setting, cancelling gather itself still cancels unfinished children.
 ```
 
 #### asyncio.as_completed
@@ -1791,6 +1797,7 @@ for url, result in zip(urls, results):
 # Process results in COMPLETION order. O(n) bookkeeping.
 # Plain for can hand you a coroutine before ANY task has finished.
 for next_completion in asyncio.as_completed(tasks):
+    # Raises the next completed task's error if it failed.
     result = await next_completion   # wait here only if no completion is queued
     print(result)
 
@@ -1805,6 +1812,7 @@ async for task in asyncio.as_completed(tasks):
 
 ```python
 # Pass ONE collection. Get two SETS of the original Tasks or Futures. O(n) bookkeeping.
+# Does not raise child errors, even with FIRST_EXCEPTION. Inspect each task in done.
 done, pending = await asyncio.wait(tasks, timeout=5, return_when=asyncio.FIRST_COMPLETED)
 # FIRST_COMPLETED — success, error or cancellation. Several may finish together.
 # FIRST_EXCEPTION — first exception, otherwise wait for all. ALL_COMPLETED is the default.
@@ -1917,9 +1925,9 @@ manager = connection(connect, dsn)   # creates the manager. The connection opens
 # In the caller, cancel() requests cancellation at the task's next opportunity.
 # Directly awaiting a cancelled task raises CancelledError in the waiter too.
 task.cancel()                    # False if already done. True doesn't guarantee cancellation.
-await asyncio.wait({task})       # wait for cleanup without re-raising the worker's cancellation
+await asyncio.wait({task})       # waits for completion without raising the worker's error or cancellation
 if not task.cancelled():
-    task.result()                # surface any unexpected worker error
+    task.result()                # raises the worker's error on failure. Discard the value on success.
 
 # Inside the task, cancellation is cooperative. A CPU loop with no suspension can delay it indefinitely.
 # ⚠️ A task cancelled before it starts may never enter its try/finally.
@@ -1936,6 +1944,7 @@ finally:
 # Assume save_draft() succeeds and the caller is cancelled at most once.
 save = asyncio.create_task(save_draft())
 try:
+    # Raises the save's own exception if it fails.
     await asyncio.shield(save)   # cancelling this caller leaves the save running
 except asyncio.CancelledError:
     await save                   # wait for the SAME save, even if it already finished
@@ -1975,6 +1984,7 @@ except TimeoutError:
 
 # wait_for() applies a deadline to ONE awaitable and cancels it on timeout.
 try:
+    # Raises fetch's own exception if it fails before the deadline.
     result = await asyncio.wait_for(fetch(url), timeout=2)
 except TimeoutError:                    # asyncio.TimeoutError before 3.11
     result = None                         # cancellation cleanup can take extra time

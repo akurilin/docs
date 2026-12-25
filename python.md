@@ -735,6 +735,21 @@ isinstance(c, Animal)                    # O(inheritance depth) for this single-
 issubclass(Cat, Animal)                  # O(inheritance depth) for this single-inheritance chain — True
 ```
 
+### Forward references
+
+```python
+from dataclasses import dataclass
+
+@dataclass
+class Task:
+    priority: int
+    depends_on: list["Task"]  # Quote Task because the class is still being defined.
+
+# On Python 3.9–3.13, use list[Task] without quotes by putting
+# from __future__ import annotations at the top of the file, before other imports.
+# Python 3.14+ defers annotations by default, so list[Task] works as written.
+```
+
 ---
 
 ## Dataclasses

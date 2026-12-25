@@ -1620,6 +1620,7 @@ finally:
 
 | I want to… | Reach for |
 |---|---|
+| [Tell a coroutine, Task and Future apart](#coroutines-tasks-and-futures) | `await coro` runs it in this task. `create_task(coro)` gives it its own task. |
 | [Run one coroutine and get its result](#call-a-coroutine-then-await-it) | `result = await fetch(url)` |
 | [Schedule work now and await it later](#schedule-a-task-then-wait-for-its-result) | `task = asyncio.create_task(fetch(url))` |
 | [Give other ready tasks a turn](#when-does-the-event-loop-get-a-turn) | `await asyncio.sleep(0)` |
@@ -1631,6 +1632,19 @@ finally:
 | [Share a time limit across several awaits](#timeouts) | `async with asyncio.timeout(seconds):` |
 | [Limit simultaneous operations](#locks-events-and-concurrency-limits) | `asyncio.Semaphore(limit)` |
 | [Bound the backlog of waiting items](#queues--backpressure-and-shutdown) | `asyncio.Queue(maxsize=limit)` |
+
+### Coroutines, Tasks and Futures
+
+**Where does the first task come from?** In the example below, `asyncio.run(main())` creates a task to run `main`. When `main` does `await fetch("a")`, that same task runs `fetch`. Only one task is involved.
+
+| What you have | Example | What it does |
+|---|---|---|
+| Coroutine function | `fetch` | Call it to create a coroutine object. You can pass the function itself as a callback. |
+| Coroutine object | `coro = fetch("a")` | One call, ready to run. Its body starts when you await it directly or a task runs it. |
+| Task | `task = asyncio.create_task(coro)` | The event loop schedules the coroutine to run independently. You can await the task later for its result. |
+| Plain Future | `fut = loop.create_future()` | Holds an eventual result or exception. It runs no code itself. A callback can supply the result with `fut.set_result(42)`. |
+
+An **awaitable** is anything you can use with `await`. The last three rows qualify. A coroutine object is single-use. You can await a Task or Future repeatedly without repeating the work.
 
 ### Call a coroutine, then await it
 
@@ -1656,6 +1670,21 @@ asyncio.run(main())                  # script entry point — creates the loop, 
 Each snippet below assumes you're inside `async def main()` with `asyncio` and `fetch()` available. Run alternatives separately.
 
 ### Schedule a task, then wait for its result
+
+```python
+# Which task runs the same function in each case?
+async def who_am_i():
+    return asyncio.current_task()
+
+caller = asyncio.current_task()
+direct = await who_am_i()
+child = asyncio.create_task(who_am_i())
+scheduled = await child
+
+print(direct is caller)              # True — direct await stays in the caller
+print(scheduled is caller)           # False — create_task gave the second call its own task
+print(scheduled is child)            # True — that's the task we just awaited
+```
 
 ```python
 slow = asyncio.create_task(fetch("a", delay=0.1))  # like executor.submit(), no .start()
@@ -1697,7 +1726,7 @@ text = await asyncio.to_thread(Path(path).read_text, encoding="utf-8")
 # Cancelling the await won't stop an already-running thread. Keep thread boundaries explicit.
 ```
 
-### Coroutines, Tasks and Futures
+### Awaitable callbacks and Future results
 
 ```python
 from collections.abc import Awaitable, Callable
@@ -1708,8 +1737,8 @@ from collections.abc import Awaitable, Callable
 value = await job()                  # a coroutine, Task or Future can all be awaited
 visit(value)                         # ⚠️ await visit(value) would try to await None
 
-# A Future holds one eventual outcome. A Task is a Future that runs a coroutine.
-# A callback can complete a plain Future. A Task gets its outcome from its coroutine.
+# A Task is a kind of Future. Its coroutine supplies the result.
+# Here a callback supplies the result of a plain Future instead.
 loop = asyncio.get_running_loop()
 fut = loop.create_future()
 

@@ -1679,7 +1679,9 @@ async def main():
     b = await fetch("b")             # sequential — b starts after a finishes
     print(a, b)
 
-asyncio.run(main())                  # script entry point — creates the loop, runs main, closes the loop
+if __name__ == "__main__":           # run only when launched as a script
+    asyncio.run(main())              # creates the event loop, runs main(), then closes the loop
+
 # Already inside async code? Use await main(). A nested asyncio.run() raises RuntimeError.
 # ⚠️ Forget to await or schedule a coroutine and its body never runs (RuntimeWarning).
 # Awaiting the same coroutine object twice raises RuntimeError. Call fetch() again for fresh work.

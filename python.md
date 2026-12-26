@@ -2032,10 +2032,15 @@ results = a.result(), b.result()            # normal exit waits for every group 
 
 ```python
 # Use these within one event loop. They aren't thread-safe.
-# Lock — keep two writes together. All writers must share the same asyncio.Lock().
-async with lock:
-    await write(first)           # other tasks can run, but the lock stays held
-    await write(second)          # ⚠️ slow I/O here delays every waiter on this lock
+# Lock — keep each pair of writes together.
+lock = asyncio.Lock()                   # create once so all writers share it
+
+async def write_pair(first, second):
+    async with lock:
+        await write(first)              # other tasks can run, but the lock stays held
+        await write(second)             # ⚠️ slow I/O here delays every waiter on this lock
+
+await asyncio.gather(write_pair("a", "b"), write_pair("c", "d"))
 
 # Event — start a client as soon as the server is listening, while it keeps serving.
 ready = asyncio.Event()                 # initially clear

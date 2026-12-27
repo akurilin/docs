@@ -16,7 +16,7 @@
 
 **I/O & serialization** — [Files & sockets (streaming I/O)](#files--sockets-streaming-io) · [JSON](#json) · [Pickling](#pickling-serialize-python-objects-to-disk) · [Gzip](#gzip-compression)
 
-**Other** — [Misc Pythonisms](#misc-pythonisms-alex-keeps-forgetting)
+**Other** — [Debugging (CoderPad / no IDE)](#debugging-coderpad--no-ide) · [Misc Pythonisms](#misc-pythonisms-alex-keeps-forgetting)
 
 ---
 
@@ -2496,6 +2496,56 @@ if __name__ == "__main__":
 import importlib
 mod = importlib.import_module("mypackage.dynamic")
 ```
+
+---
+
+## Debugging (CoderPad / no IDE)
+
+When you don't have a step debugger or autocomplete, Python's built-ins cover most of the gap.
+
+```python
+# 1. Poor-man's watch window: f"{expr=}" prints name + repr() (shows '\n', '42' vs 42)
+pos, ch = 50, "\n"
+print(f"{pos=}, {ch=}")                  # pos=50, ch='\n'
+print(f"{len(cache)=}, {type(x)=}")      # works on any expression
+print(f"{x=}", flush=True)               # flush=True so output appears even before a hang/crash
+
+# 2. Always put values in assertions (bare `assert a == b` hides what `a` and `b` were)
+assert actual == expected, f"{actual=} != {expected=}"
+
+# 3. Inspect nested data or object state cleanly
+from pprint import pp
+pp(nested_dict)                          # readable multi-line dump
+print(vars(obj))                         # dict of all instance attributes on `obj`
+
+# 4. No autocomplete / forgot an API? Introspect it right in the pad
+dir(obj)                                 # list all method & attribute names
+help(json.dumps)                         # prints exact signature + docstring (works on any stdlib fn)
+import inspect
+print(inspect.signature(open))           # just the parameter signature, one line
+
+# 5. Print full tracebacks inside except blocks or worker threads
+import traceback
+try:
+    risky()
+except Exception:
+    traceback.print_exc()                # prints full stack trace without re-raising
+    # ⚠️ Look for "During handling of the above exception, another exception occurred:"
+    #    — the LAST traceback at the bottom is the real crash inside your except block.
+
+# 6. Diagnose hangs & deadlocks across threads (dumps every thread's exact line after 5s)
+import faulthandler, threading
+faulthandler.dump_traceback_later(5, exit=True)   # put at top of script before a hanging test
+print([t.name for t in threading.enumerate()])    # see which threads are still alive
+
+# 7. Built-in terminal debugger (works in any interactive terminal / SSH, no IDE needed)
+breakpoint()                             # drops into pdb: n(ext), s(tep), c(ontinue), p expr, l(ist), w(here), q(uit)
+```
+
+### Quick CoderPad debugging loop
+1. **Shrink the input first:** reproduce with a 2–3 step minimal example before adding prints everywhere.
+2. **Print state at entry & exit of the suspect step** with `f"{var=}"` and `flush=True` (binary/bytes bugs: print `repr()` or `len()` + exact byte offsets).
+3. **Read tracebacks bottom-up:** if chained (`During handling of the above exception...`), fix the *bottom* exception first.
 
 ---
 

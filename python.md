@@ -141,6 +141,8 @@ d.keys(), d.values(), d.items()  # O(1) per view
 # Iteration
 for k in d: ...                     # O(n) avg — iterates keys
 for k, v in d.items(): ...          # O(n) avg
+# ⚠️ Passing a dict anywhere an iterable is expected (list(d), "_".join(d), for x in d)
+#    iterates KEYS ONLY and silently ignores values — use d.items() for (key, value) pairs.
 
 # Comprehensions
 {k: v * 2 for k, v in d.items()}    # O(n) avg
@@ -231,6 +233,8 @@ f"{n=}"                              # O(1) for fixed-size operands — → "n=3
 
 # Splitting / joining — note: join is a method on the SEPARATOR
 ",".join(["a", "b", "c"])            # O(parts + output length) — "a,b,c"
+# ⚠️ join() requires ALL items to be str (unlike JS — ints raise TypeError).
+",".join(map(str, [1, 2, 3]))        # O(parts + output length) — "1,2,3"
 s.split(",")                         # O(n) — default: split on whitespace runs
 s.splitlines()                       # O(n) — by line, handles \r\n etc.
 
@@ -473,13 +477,36 @@ match point:
 
 ## Functions
 
+### `*args` and `**kwargs` (packing in `def`, unpacking in calls)
+
+Same symbols, opposite directions depending on where they appear:
+- **In a `def` signature (packing):** `*args` collects extra positional arguments into a **`tuple`**; `**kwargs` collects extra keyword arguments into a **`dict[str, Any]`**.
+- **In a call expression (unpacking):** `*seq` unpacks a sequence into positional arguments; `**mapping` unpacks a dict into keyword arguments.
+
 ```python
+# 1. Packing in def + unpacking to forward unchanged
+def wrapper(fn, *args, **kwargs):
+    # wrapper(add, 2, 3)              → args=(2, 3),  kwargs={}
+    # wrapper(add, a=2, b=3)          → args=(),      kwargs={"a": 2, "b": 3}
+    # wrapper(f, 1, "hi", flag=True)  → args=(1, "hi"), kwargs={"flag": True}
+    # wrapper(ping)                   → args=(),      kwargs={}
+    return fn(*args, **kwargs)        # O(k) to unpack k arguments back into the call
+
+# Unpacking mixed with explicit args at a call site
+f(1, 2, *more, key="x", **extras)     # O(k) to unpack k arguments
+
+# ⚠️ Common gotchas inside the function:
+# - args holds the raw values (ints, dicts, etc.), NOT strings → "_".join(args) raises TypeError on ints.
+# - kwargs is a dict → iterating kwargs (e.g. "_".join(kwargs)) visits ONLY keys, dropping values.
+#   Use kwargs.items() to inspect both keys and values.
+
+# 2. Mixing regular params, *args, keyword-only params, and **kwargs
 def f(
     x,              # required; positional or keyword
     y=10,           # optional (default 10); positional or keyword
-    *args,          # O(k) to pack k extra arguments — collects EXTRA positional args into a tuple
+    *args,          # O(k) to pack k extra positional args into a tuple
     key=None,       # keyword-only (anything after *args is keyword-only)
-    **kwargs,       # O(k) to pack k extra arguments — collects EXTRA keyword args into a dict
+    **kwargs,       # O(k) to pack k extra keyword args into a dict
 ):
     ...
 
@@ -490,7 +517,11 @@ f(x=1, y=2)                       # same, by name
 f(1, 2, 3, 4, 5)                  # x=1, y=2, args=(3, 4, 5)
 f(1, 2, 3, 4, key="z")            # x=1, y=2, args=(3, 4), key="z"
 f(1, y=2, key="z", extra="hi")    # x=1, y=2, args=(), key="z", kwargs={"extra": "hi"}
+```
 
+### Other function syntax & traps
+
+```python
 # Positional-only (before /), keyword-only (after *)
 def g(pos_only, /, normal, *, kw_only):
     ...
@@ -515,10 +546,6 @@ def good(items=None):        # DO this instead
 
 # Lambda — single expression only, no statements
 add = lambda a, b: a + b
-
-# Unpacking in calls
-f(*args, **kwargs)  # O(k) to pack k extra arguments
-f(1, 2, *more, key="x", **extras)  # O(k) to pack k extra arguments
 ```
 
 ---

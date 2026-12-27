@@ -636,7 +636,10 @@ list(islice(naturals(), 5))     # O(k) for first k items — [0, 1, 2, 3, 4]
 
 # Pipeline of generators — each stage is lazy, processes one item at a time
 def read_lines(path):
-    with open(path) as f:
+    # Always pass encoding="utf-8" for text files — without it, Python uses the OS locale
+    # default (e.g. cp1252 on Windows or ASCII in minimal Linux containers), causing
+    # UnicodeDecodeError or corrupted characters across environments.
+    with open(path, encoding="utf-8") as f:
         for line in f:  # O(line length)
             yield line.rstrip()  # O(line length)
 
@@ -865,12 +868,12 @@ except* ValueError as eg:                    # handle just the ValueErrors
 ## Context managers (with)
 
 ```python
-with open("file.txt") as f:
+with open("file.txt", encoding="utf-8") as f:
     data = f.read()  # O(n)
 # file auto-closed here
 
 # Multiple
-with open("a") as a, open("b") as b:
+with open("a", encoding="utf-8") as a, open("b", encoding="utf-8") as b:
     ...
 
 # Custom — class-based
@@ -910,7 +913,7 @@ from pathlib import Path
 
 p = Path("data") / "file.txt"        # O(path length) — / operator builds paths
 p.exists(), p.is_file(), p.is_dir()  # O(1) stat calls per check
-p.read_text(), p.write_text("...")   # O(n) — ⚠️ read_* → FileNotFoundError if the path is missing
+p.read_text(encoding="utf-8"), p.write_text("...", encoding="utf-8")  # O(n) — ⚠️ read_* → FileNotFoundError if missing
 p.read_bytes(), p.write_bytes(b"...")  # O(n)
 
 p.name           # O(path length) worst case — "file.txt"
@@ -2158,7 +2161,7 @@ See also [asyncio streams](#asyncio-streams) · [Python's task and cancellation 
 ```python
 # open(path) defaults to "rt" ("r"): read an existing text file.
 # "w" creates or truncates immediately, "a" appends or creates, "x" fails if present.
-# "t" = text (str, e.g. encoding="utf-8"), "b" = bytes ("rb", "wb", no encoding).
+# "t" = text (str — always pass encoding="utf-8" so it doesn't depend on OS locale), "b" = bytes ("rb", "wb", no encoding).
 # "+" = read and write: "r+" keeps contents, "w+" truncates.
 
 with open("out.txt", "w", encoding="utf-8") as f:  # create or overwrite
@@ -2168,7 +2171,7 @@ with open("out.txt", "a", encoding="utf-8") as f:  # append to the same file
     f.write("Second line\n")           # O(n) - keeps the first line
 
 # Line iteration is LAZY — doesn't load the file into memory
-with open("big.log") as f:
+with open("big.log", encoding="utf-8") as f:
     for line in f:                       # O(line length) — line includes the trailing \n
         process(line.rstrip())           # O(line length)
 
@@ -2203,13 +2206,13 @@ digest = h.hexdigest()  # O(1)
 
 # ⚠️ How you KNOW a write worked: a buffered write often does NOT raise at f.write() —
 # disk-full / I/O errors surface at flush()/close(). So let close() run and DON'T swallow it:
-with open("out.txt", "w") as f:
+with open("out.txt", "w", encoding="utf-8") as f:
     f.write(data)  # O(n) for n bytes/characters
 # reaching here without an exception = data made it to the OS successfully
 
 # Need it truly durable (DBs, important state)? flush + fsync, then atomic-rename a temp file:
 import os
-with open("out.txt.tmp", "w") as f:
+with open("out.txt.tmp", "w", encoding="utf-8") as f:
     f.write(data)                    # O(n) for n bytes/characters
     f.flush(); os.fsync(f.fileno())  # force to physical disk
 os.replace("out.txt.tmp", "out.txt") # O(1) filesystem calls — atomic on POSIX (see Pickling for the same pattern)
@@ -2295,9 +2298,9 @@ s   = json.dumps(obj)                # O(n) for n bytes/characters — object �
 obj = json.loads(s)                  # O(n) for n bytes/characters — JSON string → object  (⚠️ JSONDecodeError on malformed input)
 
 # To/from disk — TEXT mode "w"/"r" (JSON is text, unlike pickle's binary)
-with open("data.json", "w") as f:
+with open("data.json", "w", encoding="utf-8") as f:
     json.dump(obj, f)                # O(n) for n bytes/characters — dump = write to file (no 's')
-with open("data.json") as f:
+with open("data.json", encoding="utf-8") as f:
     obj = json.load(f)               # O(n) for n bytes/characters — load = read from file
 
 # Output options
@@ -2347,11 +2350,11 @@ class User:
         )
 
 # Save: dataclass → dict → JSON
-with open("user.json", "w") as f:
+with open("user.json", "w", encoding="utf-8") as f:
     json.dump(asdict(user), f)               # O(nodes copied + output length) for tree-shaped data
 
 # Restore: JSON → dict → dataclass (User(**raw) would leave home & previous as plain dicts)
-with open("user.json") as f:
+with open("user.json", encoding="utf-8") as f:
     user2 = User.from_dict(json.load(f))     # O(n) for n bytes/nodes
 ```
 
@@ -2428,7 +2431,7 @@ with gzip.open("blob.gz", "wb", compresslevel=6) as f:   # 1=fast … 9=smallest
     f.write(b"...")                                      # O(input size) at fixed compression level
 
 # It's a normal file object → lazy line/chunk iteration works, O(1) memory on huge files
-with gzip.open("big.log.gz", "rt") as f:
+with gzip.open("big.log.gz", "rt", encoding="utf-8") as f:
     for line in f:                   # O(n) total for n bytes — decompresses on the fly
         process(line)
 

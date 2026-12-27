@@ -223,6 +223,14 @@ p2 = replace(p, x=10)        # O(number of fields) — new Point with x=10, othe
 ## Strings
 
 ```python
+# Converting to string
+str(42)                              # O(output length) — "42" (human-readable; calls __str__)
+str([1, 2])                          # O(output length) — "[1, 2]"
+repr("hi")                           # O(output length) — "'hi'" (unambiguous/debug; keeps quotes, escapes \n)
+repr(42)                             # O(output length) — "42" (calls __repr__)
+# ⚠️ str("42") and str(42) are both "42"; repr("42") is "'42'" while repr(42) is "42".
+
+# Formatting (f-strings call str() by default, !r calls repr())
 name, n = "Alex", 3
 f"Hello {name}, count={n}"           # O(output length) — f-strings
 f"{n:04d}"                           # O(1) for fixed-size operands — zero-pad width 4 → "0003"

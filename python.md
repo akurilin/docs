@@ -2547,11 +2547,6 @@ print([t.name for t in threading.enumerate()])    # see which threads are still 
 breakpoint()                             # drops into pdb: n(ext), s(tep), c(ontinue), p expr, l(ist), w(here), q(uit)
 ```
 
-### Quick CoderPad debugging loop
-1. **Shrink the input first:** reproduce with a 2–3 step minimal example before adding prints everywhere.
-2. **Print state at entry & exit of the suspect step** with `f"{var=}"` and `flush=True` (binary/bytes bugs: print `repr()` or `len()` + exact byte offsets).
-3. **Read tracebacks bottom-up:** if chained (`During handling of the above exception...`), fix the *bottom* exception first.
-
 ---
 
 ## Misc Pythonisms Alex keeps forgetting

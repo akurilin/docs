@@ -10,7 +10,7 @@
 
 **Language** — [Comparisons](#comparisons) · [Control flow](#control-flow-quirks) · [Functions](#functions) · [Comprehensions](#comprehensions) · [Iteration helpers](#iteration-helpers) · [Generators](#generators-yield) · [Enums](#enums) · [Classes](#classes) · [Dataclasses](#dataclasses) · [Exceptions](#exception-handling) · [Context managers](#context-managers-with) · [Type hints](#type-hints) · [Sum types](#sum-types-algebraic-data-types) · [Protocols & abstract base classes](#protocols--abstract-base-classes) · [Dependency injection](#dependency-injection-constructor-injection) · [Imports](#imports)
 
-**Standard library** — [Pathlib](#pathlib-use-this-not-ospath) · [collections](#collections-module) · [heapq](#heapq-priority-queue) · [bisect](#bisect-binary-search-on-a-sorted-list) · [itertools](#itertools-highlights) · [functools](#functools-highlights) · [Regex](#regex-re) · [URLs](#urls-urllibparse)
+**Standard library** — [Pathlib](#pathlib-use-this-not-ospath) · [collections](#collections-module) · [heapq](#heapq-priority-queue) · [bisect](#bisect-binary-search-on-a-sorted-list) · [itertools](#itertools-highlights) · [functools](#functools-highlights) · [Regex](#regex-re) · [URLs](#urls-urllibparse) · [Randomness](#randomness-random-secrets)
 
 **Concurrency** — [threading](#concurrency-threading) · [thread/process pools](#concurrency-threadprocess-pools) · [asyncio](#concurrency-asyncio)
 
@@ -1258,6 +1258,116 @@ urlencode({"k": ["1", "2"]}, doseq=True)                 # O(n) — "k=1&k=2"
 
 # Resolve relative URL against a base
 urljoin("https://example.com/a/b.html", "../c")          # O(n) — "https://example.com/c"
+```
+
+---
+
+## Randomness (random, secrets)
+
+`random` is a fast Mersenne Twister PRNG (good for simulations, tests, shuffling — **NOT** cryptographically secure). Use `secrets` for passwords, tokens, session IDs, and API keys.
+
+```python
+import random
+
+# Numbers
+random.randint(1, 6)                  # O(1) — ⚠️ BOTH ends inclusive: 1 <= x <= 6 (unlike range/slicing!)
+random.randrange(0, 10)               # O(1) — half-open [0, 10), just like range()
+random.randrange(0, 10, 2)            # O(1) — even int from 0, 2, 4, 6, 8
+random.random()                       # O(1) — float in [0.0, 1.0)
+random.uniform(1.5, 5.5)              # O(1) — float in [1.5, 5.5]
+random.gauss(mu=0.0, sigma=1.0)       # O(1) — normal distribution
+random.getrandbits(32)                # O(1) — 32-bit random int
+random.randbytes(16)                  # O(n) — 16 raw random bytes (3.9+)
+
+# Choosing, sampling & shuffling
+random.choice(seq)                    # O(1) — 1 element (⚠️ IndexError on empty; needs a sequence, not a set)
+random.choices(pop, k=5)              # O(k) — k items WITH replacement → list
+random.choices(["a", "b"], weights=[9, 1], k=5)  # O(n + k log n) — weighted with replacement (90% "a", 10% "b")
+random.sample(pop, k=3)               # O(k) — k UNIQUE items WITHOUT replacement → list
+# ⚠️ sample() raises ValueError if k > len(pop), and TypeError on sets (3.11+) — use sorted(s) or list(s)
+
+random.shuffle(lst)                   # O(n) — shuffles IN PLACE, returns None (⚠️ don't `x = random.shuffle(lst)`)
+shuffled = random.sample(lst, len(lst))  # O(n) — new shuffled list without mutating lst
+
+# Reproducibility: prefer an isolated Random instance over mutating global state
+random.seed(42)                       # ⚠️ seeds the GLOBAL RNG (other code/tests can perturb it)
+rng = random.Random(42)               # isolated RNG with the exact same API: rng.randint(), rng.choices(), rng.shuffle()
+```
+
+### Random strings & character constraints
+
+Combine `string` constants (or your own alphabet) with `random.choices` / `secrets.choice`.
+
+```python
+import random, string
+
+# Built-in character sets in `string`
+string.ascii_lowercase                # "abcdefghijklmnopqrstuvwxyz"
+string.ascii_uppercase                # "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+string.ascii_letters                  # lowercase + uppercase
+string.digits                         # "0123456789"
+string.hexdigits                      # "0123456789abcdefABCDEF"
+string.punctuation                    # "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+
+# Basic random string of length n (characters can repeat)
+alphabet = string.ascii_letters + string.digits
+"".join(random.choices(alphabet, k=12))  # O(k) — e.g. "aB9kQ2mZ0xLp"
+
+# Custom / restricted alphabets
+"".join(random.choices("ACGT", k=10))                              # O(k) — exact custom charset
+no_ambiguous = "".join(c for c in alphabet if c not in "0O1lI")    # exclude look-alike chars
+"".join(random.choices(no_ambiguous, k=8))                         # O(k) — human-friendly code
+
+# Unique characters only (no repeats — requires k <= len(alphabet))
+"".join(random.sample(string.ascii_uppercase, k=6))                # O(k) — e.g. "QMWXZA"
+
+# Fixed pattern / segmented strings
+f"{''.join(random.choices(string.ascii_uppercase, k=3))}-{random.randint(0, 9999):04d}"  # "KPT-0482"
+"-".join("".join(random.choices(no_ambiguous, k=4)) for _ in range(3))                   # "A7bK-9mPx-qR4t"
+
+# Required character-class constraints (e.g. >= 1 lower, >= 1 upper, >= 1 digit, >= 1 symbol)
+def constrained_random_str(n: int, pools: list[str], rng=random) -> str:
+    if n < len(pools):
+        raise ValueError(f"length {n} < number of required classes ({len(pools)})")
+    all_chars = "".join(pools)
+    chars = [rng.choice(p) for p in pools] + [rng.choice(all_chars) for _ in range(n - len(pools))]
+    rng.shuffle(chars)                # ⚠️ MUST shuffle — otherwise the first len(pools) positions are predictable
+    return "".join(chars)
+
+pools = [string.ascii_lowercase, string.ascii_uppercase, string.digits, "!@#$%"]
+constrained_random_str(12, pools, rng=random.Random(42))  # deterministic for tests
+# For passwords/keys, pass a CSPRNG: constrained_random_str(16, pools, rng=secrets.SystemRandom())
+```
+
+### Cryptographic randomness (secrets) & UUIDs
+
+⚠️ **Never** use `random` for security — Mersenne Twister's internal state can be recovered after observing 624 32-bit outputs.
+
+```python
+import secrets, string, uuid
+
+# Ready-made tokens (default: 32 random bytes = 256 bits of entropy)
+secrets.token_hex(32)                 # O(n) — 64-char hex string (API keys, reset tokens)
+secrets.token_urlsafe(32)             # O(n) — ~43-char URL-safe base64 string (session/OAuth tokens)
+secrets.token_bytes(32)               # O(n) — 32 raw bytes
+
+# Primitives
+secrets.randbelow(100)                # O(1) — secure int in [0, 100)
+secrets.choice(string.ascii_letters)  # O(1) — secure single element
+"".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(20))  # O(k) — secure custom string
+
+# Full random.Random API backed by OS CSPRNG (adds .randint, .choices, .sample, .shuffle)
+csprng = secrets.SystemRandom()
+csprng.randint(100_000, 999_999)      # O(1) — secure 6-digit code
+csprng.shuffle(deck)                  # O(n) — cryptographically unbiased shuffle in place
+
+# Constant-time equality for tokens / HMACs (prevents timing side-channel leaks)
+secrets.compare_digest(provided_token, expected_token)  # O(n) — ⚠️ don't use == on secrets
+
+# Random UUIDs (v4 uses OS CSPRNG under the hood)
+u = uuid.uuid4()                      # O(1) — UUID object
+str(u)                                # "550e8400-e29b-41d4-a716-446655440000"
+u.hex                                 # "550e8400e29b41d4a716446655440000" (no hyphens)
 ```
 
 ---

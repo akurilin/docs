@@ -2518,11 +2518,16 @@ from pprint import pp
 pp(nested_dict)                          # readable multi-line dump
 print(vars(obj))                         # dict of all instance attributes on `obj`
 
-# 4. No autocomplete / forgot an API? Introspect it right in the pad
-dir(obj)                                 # list all method & attribute names
-help(json.dumps)                         # prints exact signature + docstring (works on any stdlib fn)
-import inspect
+# 4. No autocomplete / forgot an API? Introspect modules, types, & docs right in the pad
+type(x)                                  # exact runtime type (note: isinstance(True, int) is True!)
+dir(obj)                                 # all attributes & methods on an object or module
+[n for n in dir(json) if not n.startswith("_")]  # public names in a module (filters __dunders__)
+help(json.dumps)                         # prints exact signature + full docstring for any module/class/fn
+print(json.dumps.__doc__)                # raw docstring directly (no interactive pager)
+import inspect, typing
 print(inspect.signature(open))           # just the parameter signature, one line
+print(inspect.getsource(my_fn))          # print source code of a pure-Python function/class
+print(typing.get_type_hints(my_fn))      # dict of parameter & return type annotations
 
 # 5. Print full tracebacks inside except blocks or worker threads
 import traceback

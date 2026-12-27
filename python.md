@@ -2163,6 +2163,8 @@ See also [asyncio streams](#asyncio-streams) · [Python's task and cancellation 
 # "w" creates or truncates immediately, "a" appends or creates, "x" fails if present.
 # "t" = text (str — always pass encoding="utf-8" so it doesn't depend on OS locale), "b" = bytes ("rb", "wb", no encoding).
 # "+" = read and write: "r+" keeps contents, "w+" truncates.
+# errors= (text mode): "strict" (default → UnicodeDecodeError), "replace" (→ ''), "ignore" (drops bad bytes).
+# ⚠️ "replace"/"ignore" silently mask corrupted bytes — prefer binary mode ("rb") when handling untrusted/partial files.
 
 with open("out.txt", "w", encoding="utf-8") as f:  # create or overwrite
     f.write("Hello, world!\n")         # O(n) - write() adds no newline of its own
@@ -2193,6 +2195,22 @@ with open("big.bin", "rb") as f:
     while chunk := f.read(64 * 1024):  # O(k) per k-byte chunk
         h.update(chunk)  # O(k) for k bytes
 digest = h.hexdigest()  # O(1)
+
+# Seeking & truncating in place (use binary "r+b" — byte offsets are exact & safe on UTF-8)
+# f.seek(offset, whence): os.SEEK_SET (start), os.SEEK_CUR (here), os.SEEK_END (end)
+# f.tell() → current byte offset (⚠️ raises OSError inside `for line in f:` — use f.readline())
+# f.truncate(n) → resize file to n bytes (default: current pos), O(1) without copying
+def trim_incomplete_tail(path: str) -> None:
+    with open(path, "r+b") as f:
+        f.seek(0, os.SEEK_END)
+        pos = f.tell() - 1             # start at last byte (use tell()-2 to drop a \n-terminated last line)
+        while pos >= 0:
+            f.seek(pos, os.SEEK_SET)
+            if f.read(1) == b"\n":
+                f.truncate(pos + 1)    # keep '\n' so the next append starts on a new line
+                return
+            pos -= 1
+        f.truncate(0)                  # no '\n' found → entire file was incomplete
 ```
 
 #### Did the write succeed? Durability ladder

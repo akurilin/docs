@@ -2163,7 +2163,7 @@ See also [asyncio streams](#asyncio-streams) · [Python's task and cancellation 
 # "w" creates or truncates immediately, "a" appends or creates, "x" fails if present.
 # "t" = text (str — always pass encoding="utf-8" so it doesn't depend on OS locale), "b" = bytes ("rb", "wb", no encoding).
 # "+" = read and write: "r+" keeps contents, "w+" truncates.
-# errors= (text mode): "strict" (default → UnicodeDecodeError), "replace" (→ ''), "ignore" (drops bad bytes).
+# errors= (text mode): "strict" (default → UnicodeDecodeError), "replace" (bad byte → "\ufffd" replacement char), "ignore" (silently drops bad bytes).
 # ⚠️ "replace"/"ignore" silently mask corrupted bytes — prefer binary mode ("rb") when handling untrusted/partial files.
 
 with open("out.txt", "w", encoding="utf-8") as f:  # create or overwrite

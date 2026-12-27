@@ -2161,10 +2161,14 @@ See also [asyncio streams](#asyncio-streams) · [Python's task and cancellation 
 ```python
 # open(path) defaults to "rt" ("r"): read an existing text file.
 # "w" creates or truncates immediately, "a" appends or creates, "x" fails if present.
-# "t" = text (str — always pass encoding="utf-8" so it doesn't depend on OS locale), "b" = bytes ("rb", "wb", no encoding).
+# "t" = text (str — always pass encoding="utf-8" so it doesn't depend on OS locale).
+# "b" = bytes ("rb", "wb", no encoding).
 # "+" = read and write: "r+" keeps contents, "w+" truncates.
-# errors= (text mode): "strict" (default → UnicodeDecodeError), "replace" (bad byte → "\ufffd" replacement char), "ignore" (silently drops bad bytes).
-# ⚠️ "replace"/"ignore" silently mask corrupted bytes — prefer binary mode ("rb") when handling untrusted/partial files.
+# errors= (text mode, on invalid UTF-8 bytes):
+#   "strict"  (default) → raises UnicodeDecodeError
+#   "replace"           → substitutes "\ufffd" replacement char
+#   "ignore"            → silently drops bad bytes
+# ⚠️ "replace"/"ignore" mask corruption — prefer binary mode ("rb") for untrusted/partial files.
 
 with open("out.txt", "w", encoding="utf-8") as f:  # create or overwrite
     f.write("Hello, world!\n")         # O(n) - write() adds no newline of its own

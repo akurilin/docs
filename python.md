@@ -801,6 +801,9 @@ class Point:
     y: float
     label: str = "origin"
     tags: list[str] = field(default_factory=list)   # mutable default — MUST use field
+    # ⚠️ dataclass only rejects list/dict/set defaults; custom objects like
+    # threading.Event(), Lock(), deque(), or another dataclass are SILENTLY
+    # shared across all instances unless wrapped in field(default_factory=...)!
 
 p = Point(1.0, 2.0)                  # O(number of fields)
 p == Point(1.0, 2.0, "origin", [])   # O(fields inspected) plus field comparisons — auto __eq__, __repr__, __init__

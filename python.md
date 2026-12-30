@@ -1594,6 +1594,7 @@ del request.tag                      # Clear before a pool worker handles anothe
 # Synchronization primitives — all support `with` (acquire/release) where it makes sense
 
 # Lock — mutual exclusion; one holder at a time. The default choice.
+# ⚠️ NOT guaranteed FIFO (OS mutex — waiters can wake in arbitrary order).
 lock = threading.Lock()              # O(1)
 with lock:
     shared_state += 1
@@ -2186,6 +2187,7 @@ results = a.result(), b.result()            # normal exit waits for every group 
 ```python
 # Use these within one event loop. They aren't thread-safe.
 # Lock — keep each pair of writes together.
+# Guaranteed FIFO (deque of waiter Futures, no barging, cancellation-safe) — unlike threading.Lock.
 lock = asyncio.Lock()                   # create once so all writers share it
 
 async def write_pair(first, second):

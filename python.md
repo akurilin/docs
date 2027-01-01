@@ -155,7 +155,9 @@ for k, v in d.items(): ...          # O(n) avg
 
 ```python
 s = {1, 2, 3}         # O(n) to build
+s = {"abc"}           # O(1) — singleton set literal: {'abc'}
 s = set()             # O(1) — ⚠️ {} is an empty DICT, not an empty set
+# ⚠️ set("abc") iterates the string → {'a', 'b', 'c'}! Use {"abc"} for a single string element.
 
 s.add(1)              # O(1) avg — NOT append/push
 s.update([4, 5, 6])   # O(k) amortized for k added — add many
@@ -2711,4 +2713,9 @@ for i, x in enumerate(lst): ...  # O(n)
 
 # Build a dict from two parallel lists
 dict(zip(keys, values))  # O(n) avg
+
+# ⚠️ Singleton set of a string: use literal {x}, NOT set(x)
+seen = {"target"}        # {'target'} — set literal never unpacks strings
+bad = set("target")      # {'t', 'a', 'r', 'g', 'e'} — set() iterates str characters!
+empty = set()            # {} is an empty dict; use set() for empty sets or converting collections
 ```
